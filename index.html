@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Super Pong · Arcade</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="shell">
+    <header class="topbar">
+      <button class="brand" id="homeBrand" aria-label="Super Pong home"><span class="brand-icon"><i></i><b></b></span><span>SUPER <strong>PONG</strong><small>ARCADE SYSTEM</small></span></button>
+      <div class="top-actions"><span class="online"><i></i> SYSTEM READY</span><button id="soundToggle" class="icon-button" aria-label="Toggle music" title="Toggle music">♫ <span>Music on</span></button></div>
+    </header>
+
+    <main id="lobby" class="lobby">
+      <section class="menu-panel">
+        <div class="eyebrow"><span class="line"></span> ARCADE / 001</div>
+        <h1>Super <em>Pong</em></h1>
+        <p class="intro">Classic paddle action. Extraordinary power.</p>
+        <div id="mainMenu" class="menu-list">
+          <button class="menu-item primary" id="playButton"><span class="menu-symbol">▶</span><span>Play<small>Start a match</small></span><b>›</b></button>
+          <button class="menu-item" id="settingsButton"><span class="menu-symbol">⚙</span><span>Settings<small>Audio &amp; effects</small></span><b>›</b></button>
+          <button class="menu-item" id="customButton"><span class="menu-symbol">◈</span><span>Customisation<small>Make your paddle yours</small></span><b>›</b></button>
+        </div>
+        <div id="setupMenu" class="setup hidden">
+          <button class="back" id="backMenu">‹ &nbsp; Main menu</button>
+          <fieldset><legend>Game mode</legend><div class="choices" id="modeChoices"><button data-mode="normal" class="selected">Normal</button><button data-mode="power">Super Power</button></div></fieldset>
+          <p class="hint" id="modeHint">Classic Pong with your customised paddle.</p>
+          <fieldset><legend>Difficulty</legend><div class="choices" id="difficultyChoices"><button data-difficulty="easy">Easy</button><button data-difficulty="medium" class="selected">Medium</button><button data-difficulty="hard">Hard</button></div></fieldset>
+          <button class="start-button" id="startButton">Start match <span>→</span></button>
+        </div>
+      </section>
+      <section class="preview-panel" aria-label="Animated arcade court preview">
+        <div class="panel-top"><span><i class="live-dot"></i> COURT PREVIEW</span><span>SP–01</span></div>
+        <canvas id="preview" width="760" height="490"></canvas>
+        <div class="panel-bottom"><span>● &nbsp; ATTRACT MODE</span><span>16 : 9 &nbsp; / &nbsp; CRT</span></div>
+      </section>
+    </main>
+
+    <main id="match" class="match hidden">
+      <div class="match-top"><div><span class="eyebrow">LIVE MATCH</span><div id="matchLabel" class="match-label"></div></div><button class="small-button" id="pauseButton">Ⅱ &nbsp; Pause</button></div>
+      <div class="court-frame">
+        <div class="scoreboard"><div class="score-side"><i id="playerSwatch"></i><span>PLAYER</span><strong id="playerScore">0</strong></div><div class="score-mid">FIRST TO 7<small id="roundLabel">RALLY 01</small></div><div class="score-side opponent"><strong id="aiScore">0</strong><span>CPU</span><i></i></div></div>
+        <canvas id="court" width="960" height="520" aria-label="Pong court. Move with W and S or arrow keys, or move your pointer over the court."></canvas>
+        <div id="courtOverlay" class="court-overlay hidden"></div>
+      </div>
+      <div class="match-foot"><div><span class="key">W</span> <span class="key">S</span> / <span class="key">↑</span> <span class="key">↓</span> Move &nbsp;·&nbsp; Mouse / touch supported</div><div id="powerStatus" class="power-status hidden"><button class="key action-key" id="activatePower">SPACE</button> <span id="powerText"></span></div><div><span class="key">ESC</span> Pause</div></div>
+    </main>
+    <footer><span>SUPER PONG <i> / </i> ARCADE</span><span>LOCAL PLAYER &nbsp; • &nbsp; V1.0</span></footer>
+  </div>
+  <dialog id="settingsDialog"><div class="dialog-head"><div class="eyebrow">SYSTEM</div><button class="close" data-close="settingsDialog" aria-label="Close">×</button></div><h2>Settings</h2>
+    <label class="setting-row">Music <input type="checkbox" id="musicSetting"></label>
+    <label class="setting-row">Sound effects <input type="checkbox" id="sfxSetting"></label>
+    <label class="setting-row">Particles <input type="checkbox" id="particleSetting"></label>
+    <label class="setting-row">Reduced motion <input type="checkbox" id="motionSetting"></label>
+    <label class="setting-row">Music volume <input type="range" id="volumeSetting" min="0" max="100"></label>
+    <button class="start-button" data-close="settingsDialog">Done <span>✓</span></button>
+  </dialog>
+  <dialog id="customDialog"><div class="dialog-head"><div class="eyebrow">PLAYER PROFILE</div><button class="close" data-close="customDialog" aria-label="Close">×</button></div><h2>Customisation</h2>
+    <p class="hint">Choose your paddle colour.</p><div id="swatches" class="swatches"></div>
+    <label class="setting-row">Paddle style <select id="styleSetting"><option value="classic">Classic</option><option value="pixel">Pixel</option><option value="neon">Neon</option></select></label>
+    <label class="setting-row">Ball trail <input type="checkbox" id="trailSetting"></label>
+    <button class="start-button" data-close="customDialog">Done <span>✓</span></button>
+  </dialog>
+  <script src="core.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
