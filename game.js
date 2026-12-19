@@ -139,7 +139,8 @@
     $('playerScore').textContent = game.playerScore; $('aiScore').textContent = game.cpuScore;
     $('roundLabel').textContent = 'RALLY '+String(game.rally).padStart(2,'0');
     if (game.power) {
-      const name = game.domainReady ? 'Domain Expansion · Ready' : game.power.name + (game.cooldown > 0 ? ' · '+Math.ceil(game.cooldown)+'s' : ' · Ready');
+      const waiting = game.serve > 0 && ['fireball','pulse'].includes(game.power.id);
+      const name = game.domainReady ? 'Domain Expansion · Ready' : game.power.name + (game.cooldown > 0 ? ' · '+Math.ceil(game.cooldown)+'s' : waiting ? ' · Serving' : ' · Ready');
       $('powerText').textContent = name + (game.power.id === 'limitless' ? ' · Blocks '+Math.min(game.blocks,5)+'/5' : '');
       $('activatePower').disabled = mode !== 'playing' || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse'].includes(game.power.id));
     }
