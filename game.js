@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { W,H,PAD_X,PAD_W,BASE_H,R,TIERS,POWERS,drawCards,Game,clamp } = PongCore;
+  const { W,H,PAD_X,PAD_W,BASE_H,R,GOAL_H,GOAL_TOP,TIERS,POWERS,drawCards,Game,clamp } = PongCore;
   const $ = id => document.getElementById(id);
   const palette = ['#54e8ef','#fa70b8','#ffd27b','#a48bff','#68ef9b','#ff875e','#edf5ff'];
   const defaults = { music:true, sfx:true, particles:true, reduced:false, volume:45, color:palette[0], style:'neon', trail:true, difficulty:'medium', mode:'normal', drawStyle:'random' };
@@ -30,7 +30,7 @@
   function setLobby(setup=false) {
     mode = 'lobby'; game = null; keys.clear(); pointer = null; accumulator = 0;
     particles = []; rings = []; trail = []; domainTime = 0; explosions = []; scoreWaves = []; paddleTrail = [];
-    hide($('lobby'),false); hide($('match'),true); hide($('courtOverlay'),true);
+    hide($('lobby'),false); hide($('match'),true); hide($('courtOverlay'),true); hide($('skipReplay'),true);
     hide($('mainMenu'),setup); hide($('setupMenu'),!setup);
     (setup ? $('backMenu') : $('playButton')).focus({ preventScroll:true });
   }
@@ -125,24 +125,29 @@
   function pause() {
     if (mode === 'cards') { setLobby(true); return; }
     if (mode !== 'playing') return;
-    mode = 'paused'; keys.clear(); pointer = null; accumulator = 0;
+    mode = 'paused'; keys.clear(); pointer = null; accumulator = 0; hide($('skipReplay'),true);
     overlay('<div class="eyebrow">MATCH PAUSED</div><h2>Paused</h2><div class="overlay-actions"><button class="start-button" id="resumeMatch">Resume</button><button class="small-button" id="quitMatch">Main menu</button></div>');
     $('resumeMatch').onclick = resume;
     $('quitMatch').onclick = () => { sound('select'); setLobby(false); };
   }
-  function resume() { mode = 'playing'; hide($('courtOverlay'),true); accumulator = 0; sound('select'); }
+  function resume() { mode = 'playing'; hide($('courtOverlay'),true); accumulator = 0; sound('select'); updateHud(); }
   $('pauseButton').onclick = pause;
   $('activatePower').onclick = () => { if (mode === 'playing' && game) game.activate(); };
   function announce(text) { banner = text; bannerTime = 1.3; }
   function updateHud() {
     if (!game) return;
+    hide($('skipReplay'),!game.celebration);
+    $('boostButton').disabled=mode!=='playing'||!!game.celebration||game.boostCooldown>0;
+    $('boostButton').textContent=game.boostCooldown>0?'BOOST · '+Math.ceil(game.boostCooldown)+'s':'SHIFT · Boost';
+    $('catchButton').disabled=mode!=='playing'||!!game.celebration||game.catchCooldown>0||game.serve>0;
+    $('catchButton').textContent=game.catchCooldown>0?'CATCH · '+Math.ceil(game.catchCooldown)+'s':'E · Catch';
     $('playerScore').textContent = game.playerScore; $('aiScore').textContent = game.cpuScore;
     $('roundLabel').textContent = 'RALLY '+String(game.rally).padStart(2,'0');
     if (game.power) {
       const waiting = game.serve > 0 && ['fireball','pulse'].includes(game.power.id);
       const name = game.domainReady ? 'Domain Expansion · Ready' : game.power.name + (game.cooldown > 0 ? ' · '+Math.ceil(game.cooldown)+'s' : waiting ? ' · Serving' : ' · Ready');
       $('powerText').textContent = name + (game.power.id === 'limitless' ? ' · Blocks '+Math.min(game.blocks,5)+'/5' : '');
-      $('activatePower').disabled = mode !== 'playing' || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse'].includes(game.power.id));
+      $('activatePower').disabled = mode !== 'playing' || !!game.celebration || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse'].includes(game.power.id));
     }
   }
   function burst(x,y,color,count=24) {
@@ -177,7 +182,7 @@
       scoreWaves.push({x:e.x,y:e.y,color,age:0});
       burst(e.x,e.y,color,90); ring(e.x,e.y,color); announce(e.player ? 'PLAYER SCORES' : 'CPU SCORES'); updateHud();
     }
-    if (type === 'power') { announce(game.power.name.toUpperCase()); burst(PAD_X,game.playerY,settings.color,36); }
+    if (type === 'power') { announce(game.power.name.toUpperCase()); burst(game.player.x,game.player.y,settings.color,36); }
     if (type === 'domain') { domainTime = 7; announce('DOMAIN EXPANSION'); burst(W/2,H/2,'#ffd27b',90); }
     if (type === 'fireLaunch') { burst(e.x,e.y,'#ff9e44',34); announce('SUPER FIREBALL'); }
     if (type === 'fireImpact') {
@@ -185,12 +190,25 @@
       if (e.hit) announce('DIRECT HIT');
     }
     if (type === 'block' && game.domainReady) announce('DOMAIN READY · PRESS SPACE');
+    if (type === 'boost') { burst(e.x,e.y,settings.color,25); announce('BOOST'); }
+    if (type === 'stun') { burst(e.x,e.y,'#ffd27b',45); ring(e.x,e.y,'#ffd27b'); announce('CPU STUNNED'); }
+    if (type === 'catch') { burst(e.x,e.y,settings.color,20); announce('BALL CAUGHT'); }
+    if (type === 'release') ring(e.x,e.y,settings.color);
+    if (type === 'score' && settings.reduced && game.celebration) game.celebration.duration=.5;
     if (type === 'over') {
       mode = 'over'; keys.clear(); pointer = null;
       overlay('<div class="eyebrow">MATCH COMPLETE</div><h2>'+(e.player ? 'Victory' : 'CPU wins')+'</h2><p>'+game.playerScore+' – '+game.cpuScore+'</p><div class="overlay-actions"><button class="start-button" id="rematch">Rematch</button><button class="small-button" id="endMenu">Main menu</button></div>');
       $('rematch').onclick = startMatch; $('endMenu').onclick = () => setLobby(false);
     }
   }
+  function movement() {
+    const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+    const y=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
+    return {x,y,target:pointer};
+  }
+  $('boostButton').onclick=()=>{if(mode==='playing'&&game)game.startBoost(movement());};
+  $('catchButton').onclick=()=>{if(mode==='playing'&&game)game.catchBall();};
+  $('skipReplay').onclick=()=>{if(mode==='playing'&&game){game.finishCelebration();updateHud();}};
   window.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
     if (mode === 'cards' && ['1','2','3'].includes(e.key)) {
@@ -202,7 +220,10 @@
     }
     if (mode !== 'playing') return;
     const k = e.key.toLowerCase();
-    if (['w','s','arrowup','arrowdown'].includes(k)) { e.preventDefault(); keys.add(k); pointer = null; }
+    if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) { e.preventDefault(); keys.add(k); pointer = null; }
+    if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();if(!e.repeat)game.startBoost(movement());}
+    if(k==='e'){e.preventDefault();if(!e.repeat)game.catchBall();}
+    if(e.key==='Enter'&&game.celebration){e.preventDefault();game.finishCelebration();updateHud();}
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) game.activate(); }
   });
   window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -210,7 +231,7 @@
   document.addEventListener('visibilitychange', () => { audio.update(); if (document.hidden && mode === 'playing') pause(); });
   function pointerMove(e) {
     if (mode !== 'playing') return;
-    const r = court.getBoundingClientRect(); pointer = clamp((e.clientY-r.top)/r.height*H,0,H);
+    const r = court.getBoundingClientRect(); pointer = {x:clamp((e.clientX-r.left)/r.width*W,0,W),y:clamp((e.clientY-r.top)/r.height*H,0,H)};
     if (e.pointerType === 'touch') e.preventDefault();
   }
   court.addEventListener('pointermove', pointerMove);
@@ -264,26 +285,53 @@
     fitCanvas(court,ctx,W,H); const c=ctx;
     ArenaFX.arena(c,visualTime,settings.reduced);
     if (!game) return;
-    if (domainTime > 0) drawDomain(c,domainTime);
+    if (game.celebration) { ArenaCinema.goal(c,game.celebration,settings); return; }
+    if (game.effect('domain')) drawDomain(c,game.effects.domain);
+    // Only the central opening on each end scores.
+    for(const x of [3,W-3]) {
+      const col=x<W/2?settings.color:'#fa70b8';
+      glow(c,col,12,()=>line(c,x,GOAL_TOP,x,H-GOAL_TOP,col,4));
+      line(c,x,0,x,GOAL_TOP-5,'#7186a466',3);
+      line(c,x,H-GOAL_TOP+5,x,H,'#7186a466',3);
+      for(let y=GOAL_TOP+8;y<H-GOAL_TOP;y+=18)line(c,x,y,x+(x<W/2?8:-8),y+5,col+'99',1);
+    }
     if (game.effect('barrier') || game.effect('shield')) {
       const x=game.effect('barrier') ? 9 : 14;
-      glow(c,settings.color,18,() => line(c,x,0,x,H,settings.color,3));
-      for (let y=0;y<H;y+=25) line(c,x,y,x+10,y+12,settings.color+'77',1);
+      glow(c,settings.color,18,() => line(c,x,GOAL_TOP,x,H-GOAL_TOP,settings.color,3));
+      for (let y=GOAL_TOP;y<H-GOAL_TOP;y+=25) line(c,x,y,x+10,y+12,settings.color+'77',1);
     }
-    if (game.effect('echo')) paddle(c,PAD_X,H-game.playerY,BASE_H,settings.color+'99','classic');
+    const p=game.player,q=game.cpu;
+    if (game.effect('echo')) paddle(c,p.x-PAD_W/2,H-p.y,BASE_H,settings.color+'99','classic');
     if (settings.particles && !settings.reduced) {
       c.save();
-      paddleTrail.forEach((y,i)=>{
+      paddleTrail.forEach((pos,i)=>{
         c.globalAlpha=(i+1)/paddleTrail.length*.13;
-        rounded(c,PAD_X-3,y-game.paddleHeight/2,18,game.paddleHeight,6,settings.color);
+        rounded(c,pos.x-PAD_W/2-2,pos.y-game.paddleHeight/2,PAD_W+4,game.paddleHeight,6,settings.color);
       });
       c.restore();
     }
-    paddle(c,PAD_X,game.playerY,game.paddleHeight,settings.color,settings.style);
-    paddle(c,W-PAD_X-PAD_W,game.cpuY,BASE_H,'#fa70b8','neon');
+    if(game.boostLeft>0) {
+      c.save();c.globalCompositeOperation='lighter';
+      for(let i=1;i<=7;i++){
+        c.globalAlpha=(1-i/8)*.45;
+        rounded(c,p.x-PAD_W/2-game.boostVector.x*i*11,p.y-game.paddleHeight/2-game.boostVector.y*i*11,PAD_W,game.paddleHeight,6,settings.color);
+      }
+      c.restore();
+    }
+    paddle(c,p.x-PAD_W/2,p.y,game.paddleHeight,settings.color,settings.style);
+    paddle(c,q.x-PAD_W/2,q.y,BASE_H,'#fa70b8','neon');
+    if(game.effect('domain')) ArenaCinema.domain(c,q,BASE_H,game.effects.domain,settings.reduced);
+    if(q.stun>0) {
+      c.save();c.fillStyle='#ffd27b';c.font='bold 17px Consolas, monospace';c.textAlign='center';
+      for(let i=0;i<3;i++) {
+        const a=visualTime*5+i*Math.PI*2/3;
+        c.fillText('✦',q.x+Math.cos(a)*20,q.y-BASE_H/2-8+Math.sin(a)*5);
+      }
+      c.restore();
+    }
     if (game.effect('scorch')) {
       c.save(); c.globalAlpha=.7; c.strokeStyle='#ffab53'; c.lineWidth=2;
-      c.strokeRect(W-PAD_X-PAD_W-4,game.cpuY-BASE_H/2-4,PAD_W+8,BASE_H+8); c.restore();
+      c.strokeRect(q.x-PAD_W/2-4,q.y-BASE_H/2-4,PAD_W+8,BASE_H+8); c.restore();
     }
     const b=game.ball;
     if (settings.trail && !settings.reduced && game.serve <= 0) {
@@ -292,8 +340,14 @@
       });
     }
     ArenaFX.orb(c,b.x,b.y,visualTime,settings.reduced);
+    if(game.held>0) {
+      c.save();c.strokeStyle='#b9ffff';c.lineWidth=2;c.beginPath();
+      c.arc(b.x,b.y,13+game.held*10,0,Math.PI*2);c.stroke();c.restore();
+    }
     scoreWaves.forEach(s=>ArenaFX.score(c,s.x,s.y,s.color,s.age,settings.reduced));
-    game.fireballs.forEach(f=>ArenaFX.fireball(c,f.x,f.y,f.age,settings.reduced));
+    game.fireballs.forEach(f=>{
+      c.save();c.translate(f.x,f.y);c.rotate(Math.atan2(f.vy,f.vx));ArenaFX.fireball(c,0,0,f.age,settings.reduced);c.restore();
+    });
     explosions.forEach(e=>ArenaFX.explosion(c,e.x,e.y,e.age,settings.reduced || !settings.particles));
     rings.forEach(r => {
       const a=r.life/r.max; c.globalAlpha=a; c.strokeStyle=r.color; c.lineWidth=2;
@@ -331,14 +385,13 @@
         accumulator+=dt;
         const tick=1/120;
         while (accumulator >= tick && mode === 'playing') {
-          const up=keys.has('w') || keys.has('arrowup'), down=keys.has('s') || keys.has('arrowdown');
-          game.step(tick,{ direction:Number(down)-Number(up), target:pointer });
+          game.step(tick,movement());
           updateEffects(tick); accumulator-=tick;
         }
         if (game.serve <= 0 && settings.trail) {
           trail.push({ x:game.ball.x,y:game.ball.y }); if (trail.length>13) trail.shift();
         } else trail=[];
-        paddleTrail.push(game.playerY); if (paddleTrail.length>7) paddleTrail.shift();
+        paddleTrail.push({x:game.player.x,y:game.player.y}); if (paddleTrail.length>7) paddleTrail.shift();
         updateHud();
       }
       drawCourt();

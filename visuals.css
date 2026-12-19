@@ -105,3 +105,22 @@ h1 em {
     padding:14px 0;
   }
 }
+.control-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.control-actions .key { min-height:32px; padding:6px 9px; }
+.replay-skip {
+  position:absolute;
+  right:12px;
+  bottom:12px;
+  z-index:2;
+  background:#101b30e8;
+}
+@media(max-width:680px) {
+  .control-actions { width:100%; }
+  .control-actions .key { min-height:40px; }
+  .replay-skip { right:6px;bottom:6px;font-size:11px;padding:6px; }
+}

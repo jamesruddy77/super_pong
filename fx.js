@@ -153,7 +153,7 @@
     c.textAlign='right';c.fillText('CPU',717,446);c.textAlign='center';c.fillText('NEON ARENA  /  01',380,466);
   }
   function paddle(c,x,y,h,col) {
-    const top=y-h/2,w=14;
+    const top=y-h/2,w=22;
     c.save();
     light(c,x+w/2,y,h*.72,[[0,col+'42'],[.45,col+'1b'],[1,col+'00']]);
     c.shadowColor=col;c.shadowBlur=17;

@@ -1,24 +1,36 @@
 # Super Pong
 
-Open **index.html** in a modern browser to play. No installation or internet connection is needed.
+Play at [Super Pong online](https://jamesruddy77.github.io/super_pong/) or open **index.html** locally in a modern browser.
 
-## Playing
+## Controls
 
-- Choose **Play**, then Normal or Super Power and Easy, Medium or Hard.
-- Move with **W/S**, the **arrow keys**, or the pointer over the court. On touch screens, drag on the court.
-- Press **Space** or tap the power button to activate your equipped power. Press **Esc** to pause.
-- The first player to seven points wins.
+| Action | Keyboard | Touch or mouse |
+|---|---|---|
+| Move in 2D | W A S D or arrow keys | Move or drag on the court |
+| Boost | Shift | Boost button |
+| Catch | E | Catch button |
+| Use equipped power | Space | Space button |
+| Pause | Esc | Pause button |
+| Skip goal replay | Enter | Skip replay button |
+
+Boost travels in the current movement direction for 0.52 seconds. With no direction selected it travels right. Contact with the CPU during a boost stuns and flings its paddle. Boost has a four-second cooldown.
+
+Catch pulls the ball to your paddle for 0.5 seconds, clearing its momentum. It then releases with a fresh velocity. Catch has a four-second cooldown.
+
+## Court and goals
+
+Both paddles can move anywhere on the court. Only the illuminated centre opening at each end scores. The rest of each end wall bounces the ball back. The first to seven points wins. Goal replays can be skipped.
 
 ## Super Power
 
-At the start of each match, choose one of three randomly drawn cards. Cards come in Normal, Rare, Epic and Legendary tiers. Powers have cooldowns. With Limitless, activate a barrier for ten seconds. Five barrier blocks unlock Domain Expansion. Activate it with Space or the power button.
+Choose **Super Power** at setup to draw three cards. Normal, Rare, Epic and Legendary cards have different draw weights. **Feature Fireball** guarantees the Epic Super Fireball card appears.
 
-To try the new Epic **Super Fireball**, choose **Super Power → Feature Fireball** during match setup. Select its card, then press **Space** or tap the power button during a rally. A direct hit on the CPU paddle briefly slows it.
+With **Limitless**, block five goals using the barrier to unlock **Domain Expansion**. Activate it with Space to freeze the CPU for seven seconds. The frozen paddle displays holographic equations.
 
 ## Options
 
-Settings control music, sound effects, particles, reduced motion and music volume. Customisation controls paddle colour, style and the ball trail. Preferences are saved in the browser when storage is available. Music begins after the first interaction, as required by browser playback rules.
+Settings control music, sound effects, particles, reduced motion and volume. Customisation controls paddle colour, style and ball trail. Reduced motion shortens goal replays.
 
 ## Development
 
-The game uses plain HTML, CSS, Canvas and JavaScript. Run the core checks with **node core.test.js**.
+The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js** to check the physics and abilities.

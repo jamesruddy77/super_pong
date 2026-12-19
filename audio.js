@@ -66,7 +66,7 @@
         this.tone(impact ? 125 : 260,t,impact ? .5 : .28,'triangle',.65,d,impact ? 48 : 650);
         return;
       }
-      const sounds = { hit:[420,620,.09], wall:[230,190,.07], score:[220,660,.35], block:[550,880,.18], power:[330,740,.23], domain:[110,880,.75], select:[400,600,.08], serve:[300,390,.1], over:[440,220,.4] };
+      const sounds = { hit:[420,620,.09], wall:[230,190,.07], score:[220,660,.35], block:[550,880,.18], power:[330,740,.23], domain:[110,880,.75], select:[400,600,.08], serve:[300,390,.1], over:[440,220,.4], boost:[210,720,.22], stun:[480,160,.2], catch:[600,340,.13], release:[360,620,.12], comicHit:[330,160,.08], comicKick:[170,70,.22] };
       const [a,b,len] = sounds[name] || sounds.select;
       this.tone(a,t,len,'square',.35,d,b);
       if (name === 'score' || name === 'domain') this.tone(a*1.5,t+.08,len,'triangle',.6,d,b*1.2);

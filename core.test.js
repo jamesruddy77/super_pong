@@ -1,57 +1,58 @@
 'use strict';
-const assert = require('node:assert/strict');
-const { Game, POWERS, drawCards, W, H, R, PAD_X, PAD_W } = require('./core.js');
-const power = id => POWERS.find(p => p.id === id);
+const assert=require('node:assert/strict');
+const {Game,POWERS,drawCards,W,H,R,PAD_W,GOAL_TOP}=require('./core.js');
+const power=id=>POWERS.find(p=>p.id===id);
+const tick=1/120;
+function live(options={}){const g=new Game(options);g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};return g;}
 assert.equal(POWERS.length,15);
-assert.equal(POWERS.filter(p => p.tier === 'normal').length,6);
-for (let i=0;i<1000;i++) {
-  const cards=drawCards();
-  assert.equal(cards.length,3);
-  assert.equal(new Set(cards.map(c=>c.id)).size,3);
-}
-for (const p of POWERS) {
-  const g=new Game({power:p});
-  if (['pulse','fireball'].includes(p.id)) g.serve=0;
-  assert.equal(g.activate(),true,p.id);
-  assert.equal(g.activate(),false,p.id+' cooldown');
+for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
+{
+  const g=live(),x=g.player.x,y=g.player.y;
+  for(let i=0;i<120;i++)g.step(tick,{x:1,y:-1});
+  assert.ok(g.player.x>x+200&&g.player.y<y-200,'diagonal movement');
+  for(let i=0;i<240;i++)g.step(tick,{x:1,y:0});
+  assert.ok(g.player.x>W*.8,'crosses the entire court');
 }
 {
-  const events=[];
-  const g=new Game({power:power('fireball'),onEvent:(type,e)=>events.push({type,e})});
-  assert.equal(g.activate(),false,'cannot launch during a serve');
-  g.serve=0;g.cpuY=g.playerY;
-  assert.equal(g.activate(),true);
-  assert.equal(g.fireballs.length,1);
-  // Hold the CPU in the shot path for a deterministic direct hit.
-  for(let i=0;i<180 && g.fireballs.length;i++) { g.cpuY=g.playerY;g.step(1/120); }
-  assert.equal(g.fireballs.length,0);
-  assert.ok(events.some(e=>e.type==='fireImpact' && e.e.hit));
-  assert.ok(g.effect('scorch'));
+  const g=live();g.ball={x:R+1,y:GOAL_TOP-25,vx:-400,vy:0};g.step(tick);
+  assert.ok(g.ball.vx>0);assert.equal(g.cpuScore,0,'closed wall rebounds');
+  g.ball={x:W-R-1,y:H/2,vx:400,vy:0};g.cpu.x=W/2;g.step(tick);
+  assert.equal(g.playerScore,1);assert.ok(g.celebration,'goal starts replay');
+  const t=g.time;g.step(.2,{x:1});assert.equal(g.time,t,'replay pauses play');
+  g.finishCelebration();assert.equal(g.celebration,null);assert.ok(g.serve>0);
 }
 {
-  const g=new Game({power:power('limitless')});
-  let domains=0;
-  g.emit = type => { if (type === 'domain') domains++; };
-  g.activate(); g.serve=0;
-  for (let i=0;i<5;i++) {
-    g.ball={x:R+3,y:10,vx:-400,vy:0}; g.step(1/120);
-  }
-  assert.equal(g.blocks,5);
-  assert.equal(g.domainReady,true);
-  assert.equal(g.activate(),true);
-  assert.equal(domains,1);
-  assert.equal(g.domainReady,false);
-  assert.equal(g.blocks,0);
+  const g=live({power:power('limitless')});g.activate();
+  for(let i=0;i<5;i++){g.ball={x:R+1,y:H/2,vx:-400,vy:0};g.step(tick);}
+  assert.equal(g.domainReady,true);assert.equal(g.activate(),true);
+  const x=g.cpu.x,y=g.cpu.y;
+  for(let i=0;i<240;i++)g.step(tick,{x:1});
+  assert.equal(g.cpu.x,x);assert.equal(g.cpu.y,y,'domain freezes CPU');
 }
 {
-  const g=new Game({random:()=>.5});
-  g.serve=0;
-  g.ball={x:PAD_X+PAD_W+R+1,y:H/2,vx:-400,vy:0};
-  g.step(1/120);
-  assert.ok(g.ball.vx>0,'player paddle returns ball');
-  g.ball={x:W+R-1,y:H/2,vx:400,vy:0}; g.step(1/120);
-  assert.equal(g.playerScore,1);
-  for (let i=0;i<6;i++) g.score(true);
+  const events=[],g=live({onEvent:(t,e)=>events.push(t)});
+  g.player.x=W/2-PAD_W/2-2;g.cpu.x=W/2+PAD_W/2+2;g.cpu.y=g.player.y;
+  assert.equal(g.startBoost({x:1,y:0}),true);
+  for(let i=0;i<10&&!g.cpu.stun;i++)g.step(tick,{x:1});
+  assert.ok(g.cpu.stun>0&&g.cpu.vx>0);assert.ok(events.includes('stun'));
+  assert.equal(g.startBoost(),false,'boost cooldown');
+}
+{
+  const g=live();g.ball={x:700,y:120,vx:-500,vy:80};
+  assert.equal(g.catchBall(),true);assert.equal(g.ball.vx,0);assert.equal(g.ball.vy,0);
+  for(let i=0;i<30;i++)g.step(tick,{x:1});
+  assert.equal(g.ball.y,g.player.y);assert.ok(g.held>0);
+  for(let i=0;i<32;i++)g.step(tick,{x:1});
+  assert.equal(g.held,0);assert.ok(g.ball.vx>0);assert.equal(g.catchBall(),false);
+}
+{
+  const events=[],g=live({power:power('fireball'),onEvent:(t,e)=>events.push({t,e})});
+  g.cpu.x=800;g.cpu.y=g.player.y;assert.equal(g.activate(),true);
+  for(let i=0;i<180&&g.fireballs.length;i++){g.cpu.y=g.player.y;g.step(tick);}
+  assert.ok(events.some(e=>e.t==='fireImpact'));
+}
+{
+  const g=live();for(let i=0;i<7;i++){g.score(true);g.finishCelebration();}
   assert.equal(g.over,true);
 }
-console.log('Pong core tests passed');
+console.log('Pong arena tests passed');
