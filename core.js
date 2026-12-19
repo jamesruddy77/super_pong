@@ -20,6 +20,7 @@
     { id:'echo', name:'Echo Paddle', tier:'epic', desc:'A mirrored second paddle guards your side for 10 seconds.', cooldown:22 },
     { id:'pulse', name:'Pulse', tier:'epic', desc:'Send the ball toward the CPU at high speed.', cooldown:18 },
     { id:'mirage', name:'Mirage', tier:'epic', desc:'Disrupt the CPU’s tracking for 9 seconds.', cooldown:20 },
+    { id:'fireball', name:'Super Fireball', tier:'epic', desc:'Launch a blazing orb from your paddle. A direct hit briefly slows the CPU.', cooldown:14 },
     { id:'limitless', name:'Limitless', tier:'legendary', desc:'Guard your whole side for 10 seconds. Block 5 times to unlock Domain Expansion.', cooldown:16 },
     { id:'singularity', name:'Singularity', tier:'legendary', desc:'Slow the ball and expand your paddle for 10 seconds.', cooldown:22 }
   ];
@@ -42,7 +43,7 @@
       this.difficulty = difficulty; this.power = power; this.random = random; this.emit = onEvent;
       this.playerY = H/2; this.cpuY = H/2; this.playerScore = 0; this.cpuScore = 0;
       this.rally = 1; this.time = 0; this.effects = {}; this.cooldown = 0;
-      this.blocks = 0; this.domainReady = false; this.over = false; this.targetY = null;
+      this.blocks = 0; this.domainReady = false; this.over = false; this.targetY = null; this.fireballs = [];
       this.ball = { x:W/2, y:H/2, vx:0, vy:0 }; this.serve = 1; this.serveDir = 1;
     }
     effect(name) { return (this.effects[name] || 0) > 0; }
@@ -60,6 +61,10 @@
       if (id === 'pulse') {
         if (this.serve > 0) return false;
         this.ball.vx = 650; this.ball.vy = (this.random() - .5) * 270;
+      } else if (id === 'fireball') {
+        if (this.serve > 0) return false;
+        this.fireballs.push({ x:PAD_X+PAD_W+16, y:this.playerY, vx:820, age:0 });
+        this.emit('fireLaunch', { x:PAD_X+PAD_W+16, y:this.playerY });
       } else if (id === 'limitless') this.effects.barrier = 10;
       else if (id === 'shield') this.effects.shield = 60;
       else {
@@ -81,7 +86,7 @@
       if (this.playerScore >= 7 || this.cpuScore >= 7) {
         this.over = true; this.emit('over', { player }); return;
       }
-      this.rally++; this.serve = 1.05; this.serveDir = player ? -1 : 1;
+      this.rally++; this.serve = 1.05; this.serveDir = player ? -1 : 1; this.fireballs = [];
       this.ball.x = W/2; this.ball.y = H/2; this.ball.vx = this.ball.vy = 0;
     }
     block(kind) {
@@ -117,7 +122,18 @@
       }
       target += Math.sin(this.time / ai[1]) * ai[2];
       if (this.effect('mirage')) target = H-target;
-      this.cpuY = clamp(this.cpuY + clamp(target-this.cpuY, -ai[0]*dt, ai[0]*dt), BASE_H/2, H-BASE_H/2);
+      const cpuSpeed = ai[0] * (this.effect('scorch') ? .25 : 1);
+      this.cpuY = clamp(this.cpuY + clamp(target-this.cpuY, -cpuSpeed*dt, cpuSpeed*dt), BASE_H/2, H-BASE_H/2);
+      this.fireballs = this.fireballs.filter(f => {
+        const oldX = f.x; f.x += f.vx*dt; f.age += dt;
+        const face = W-PAD_X-PAD_W, hit = oldX+15 < face && f.x+15 >= face && Math.abs(f.y-this.cpuY) <= BASE_H/2+15;
+        if (hit || f.x >= W-12) {
+          if (hit) this.effects.scorch = 1.6;
+          this.emit('fireImpact', { x:hit ? face : W-12, y:f.y, hit });
+          return false;
+        }
+        return true;
+      });
       if (this.serve > 0) {
         this.serve -= dt;
         if (this.serve <= 0) this.serveBall();

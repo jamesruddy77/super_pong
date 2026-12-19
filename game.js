@@ -1,9 +1,9 @@
 (function () {
   'use strict';
-  const { W,H,PAD_X,PAD_W,BASE_H,R,TIERS,drawCards,Game,clamp } = PongCore;
+  const { W,H,PAD_X,PAD_W,BASE_H,R,TIERS,POWERS,drawCards,Game,clamp } = PongCore;
   const $ = id => document.getElementById(id);
   const palette = ['#54e8ef','#fa70b8','#ffd27b','#a48bff','#68ef9b','#ff875e','#edf5ff'];
-  const defaults = { music:true, sfx:true, particles:true, reduced:false, volume:45, color:palette[0], style:'neon', trail:true, difficulty:'medium', mode:'normal' };
+  const defaults = { music:true, sfx:true, particles:true, reduced:false, volume:45, color:palette[0], style:'neon', trail:true, difficulty:'medium', mode:'normal', drawStyle:'random' };
   let settings = { ...defaults };
   try { settings = { ...defaults, ...JSON.parse(localStorage.getItem('super-pong-settings') || '{}') }; } catch (_) {}
   if (!palette.includes(settings.color)) settings.color = palette[0];
@@ -16,7 +16,7 @@
   document.addEventListener('pointerdown', () => audio.unlock(), { capture:true, once:true });
   document.addEventListener('keydown', () => audio.unlock(), { capture:true, once:true });
   let mode = 'lobby', game = null, keys = new Set(), pointer = null, particles = [], rings = [], trail = [];
-  let banner = '', bannerTime = 0, domainTime = 0, last = 0, accumulator = 0, visualTime = 0;
+  let banner = '', bannerTime = 0, domainTime = 0, last = 0, accumulator = 0, visualTime = 0, explosions = [], scoreWaves = [], paddleTrail = [];
   const court = $('court'), ctx = court.getContext('2d'), preview = $('preview'), pctx = preview.getContext('2d');
   function fitCanvas(canvas, c, w, h) {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -29,12 +29,17 @@
   function hide(el, value) { el.classList.toggle('hidden', value); }
   function setLobby(setup=false) {
     mode = 'lobby'; game = null; keys.clear(); pointer = null; accumulator = 0;
-    particles = []; rings = []; trail = []; domainTime = 0;
+    particles = []; rings = []; trail = []; domainTime = 0; explosions = []; scoreWaves = []; paddleTrail = [];
     hide($('lobby'),false); hide($('match'),true); hide($('courtOverlay'),true);
     hide($('mainMenu'),setup); hide($('setupMenu'),!setup);
     (setup ? $('backMenu') : $('playButton')).focus({ preventScroll:true });
   }
   function updateChoices() {
+    hide($('drawOptions'), settings.mode !== 'power');
+    document.querySelectorAll('[data-draw]').forEach(b => {
+      b.classList.toggle('selected', b.dataset.draw === settings.drawStyle);
+      b.setAttribute('aria-pressed', String(b.dataset.draw === settings.drawStyle));
+    });
     document.querySelectorAll('[data-mode]').forEach(b => {
       b.classList.toggle('selected', b.dataset.mode === settings.mode);
       b.setAttribute('aria-pressed', String(b.dataset.mode === settings.mode));
@@ -71,6 +76,7 @@
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).close());
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { changeSetting('mode', b.dataset.mode); updateChoices(); sound('select'); });
   document.querySelectorAll('[data-difficulty]').forEach(b => b.onclick = () => { changeSetting('difficulty', b.dataset.difficulty); updateChoices(); sound('select'); });
+  document.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { changeSetting('drawStyle', b.dataset.draw); updateChoices(); sound('select'); });
   for (const [id,key] of [['musicSetting','music'],['sfxSetting','sfx'],['particleSetting','particles'],['motionSetting','reduced'],['trailSetting','trail']]) {
     $(id).onchange = e => changeSetting(key, e.target.checked);
   }
@@ -85,7 +91,7 @@
 
   function createGame(power=null) {
     game = new Game({ difficulty:settings.difficulty, power, onEvent:handleEvent });
-    particles = []; rings = []; trail = []; banner = ''; bannerTime = 0; domainTime = 0;
+    particles = []; rings = []; trail = []; banner = ''; bannerTime = 0; domainTime = 0; explosions = []; scoreWaves = []; paddleTrail = [];
     accumulator = 0; pointer = null; keys.clear();
   }
   function startMatch() {
@@ -101,11 +107,12 @@
     const first = $('courtOverlay').querySelector('button'); if (first) first.focus({ preventScroll:true });
   }
   function showCards() {
-    const cards = drawCards();
-    overlay('<div class="eyebrow">SUPER POWER / CARD DRAW</div><h2>Choose your power</h2><p>Pick one of three randomly drawn cards for this match.</p><div class="card-row"></div><button class="back" id="cancelCards">‹ &nbsp; Back to menu</button>');
+    const featured = settings.drawStyle === 'fireball';
+    const cards = featured ? [POWERS.find(p=>p.id==='fireball'), ...drawCards().filter(p=>p.id!=='fireball').slice(0,2)] : drawCards();
+    overlay('<div class="eyebrow">SUPER POWER / CARD DRAW</div><h2>Choose your power</h2><p>'+(featured ? 'Super Fireball is featured in this draw.' : 'Pick one of three randomly drawn cards for this match.')+'</p><div class="card-row"></div><button class="back" id="cancelCards">‹ &nbsp; Back to menu</button>');
     cards.forEach((p,i) => {
-      const b = document.createElement('button'); b.className = 'power-card'; b.style.setProperty('--rarity',TIERS[p.tier].color);
-      b.innerHTML = '<span class="rarity">'+TIERS[p.tier].label.toUpperCase()+'</span><strong>'+p.name+'</strong><small>'+p.desc+'</small><span class="card-key">KEY '+(i+1)+' / SELECT</span>';
+      const b = document.createElement('button'); b.className = 'power-card'; b.dataset.power = p.id; b.style.setProperty('--rarity',TIERS[p.tier].color);
+      b.innerHTML = '<span class="card-art" aria-hidden="true">'+cardArt(p.id)+'</span><span class="rarity">'+TIERS[p.tier].label.toUpperCase()+'</span><strong>'+p.name+'</strong><small>'+p.desc+'</small><span class="card-key">KEY '+(i+1)+' / SELECT</span>';
       b.onclick = () => {
         sound('power'); game.power = p; mode = 'playing'; hide($('courtOverlay'),true);
         announce(p.name.toUpperCase()+' EQUIPPED'); updateHud();
@@ -134,7 +141,7 @@
     if (game.power) {
       const name = game.domainReady ? 'Domain Expansion · Ready' : game.power.name + (game.cooldown > 0 ? ' · '+Math.ceil(game.cooldown)+'s' : ' · Ready');
       $('powerText').textContent = name + (game.power.id === 'limitless' ? ' · Blocks '+Math.min(game.blocks,5)+'/5' : '');
-      $('activatePower').disabled = mode !== 'playing' || (game.cooldown > 0 && !game.domainReady);
+      $('activatePower').disabled = mode !== 'playing' || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse'].includes(game.power.id));
     }
   }
   function burst(x,y,color,count=24) {
@@ -146,6 +153,18 @@
     if (particles.length > 650) particles.splice(0,particles.length-650);
   }
   function ring(x,y,color) { if (settings.particles) rings.push({ x,y,color,life:.48,max:.48 }); }
+  function cardArt(id) {
+    const glyphs = {
+      fireball:'M18 32 Q8 20 22 11 Q19 20 27 19 Q28 9 35 5 Q34 16 42 23 Q49 34 36 42 Q41 33 32 26 Q31 36 23 39 Z',
+      rush:'M9 17 L25 17 L19 24 L36 24 L24 36 L13 36 L21 28 L7 28 Z',
+      wide:'M9 24 L39 24 M15 16 L8 24 L15 32 M33 16 L40 24 L33 32',
+      shield:'M24 7 L39 13 L37 29 Q33 37 24 42 Q15 37 11 29 L9 13 Z',
+      stasis:'M16 10 L16 38 M32 10 L32 38',
+      limitless:'M5 24 Q15 8 24 24 Q33 40 43 24 Q33 8 24 24 Q15 40 5 24 Z'
+    };
+    const path=glyphs[id] || 'M24 6 L39 15 L39 32 L24 42 L9 32 L9 15 Z M24 13 L32 24 L24 35 L16 24 Z';
+    return '<svg viewBox="0 0 48 48" focusable="false"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
   function handleEvent(type,e) {
     sound(type);
     if (type === 'hit' || type === 'wall' || type === 'block') {
@@ -154,10 +173,16 @@
     }
     if (type === 'score') {
       const color = e.player ? settings.color : '#fa70b8';
+      scoreWaves.push({x:e.x,y:e.y,color,age:0});
       burst(e.x,e.y,color,90); ring(e.x,e.y,color); announce(e.player ? 'PLAYER SCORES' : 'CPU SCORES'); updateHud();
     }
     if (type === 'power') { announce(game.power.name.toUpperCase()); burst(PAD_X,game.playerY,settings.color,36); }
     if (type === 'domain') { domainTime = 7; announce('DOMAIN EXPANSION'); burst(W/2,H/2,'#ffd27b',90); }
+    if (type === 'fireLaunch') { burst(e.x,e.y,'#ff9e44',34); announce('SUPER FIREBALL'); }
+    if (type === 'fireImpact') {
+      explosions.push({ x:e.x,y:e.y,age:0 }); burst(e.x,e.y,'#ff9e44',65); ring(e.x,e.y,'#ffbc55');
+      if (e.hit) announce('DIRECT HIT');
+    }
     if (type === 'block' && game.domainReady) announce('DOMAIN READY · PRESS SPACE');
     if (type === 'over') {
       mode = 'over'; keys.clear(); pointer = null;
@@ -203,46 +228,11 @@
     c.fillStyle=color; c.beginPath(); c.roundRect(x,y,w,h,r); c.fill();
   }
   function glow(c,color,blur,fn) { c.save(); c.shadowColor=color; c.shadowBlur=blur; fn(); c.restore(); }
-  const stars = Array.from({length:95},(_,i) => ({ x:((i*137.51)%761), y:((i*i*19.37+37)%490), r:i%7===0 ? 1.8 : .8 }));
-  function drawPreview(t) {
-    fitCanvas(preview,pctx,760,490); const c=pctx;
-    const bg=c.createLinearGradient(0,0,0,490); bg.addColorStop(0,'#10192e'); bg.addColorStop(.55,'#132744'); bg.addColorStop(1,'#0b1325');
-    c.fillStyle=bg; c.fillRect(0,0,760,490);
-    stars.forEach((s,i) => circle(c,s.x,s.y,s.r,'rgba(165,217,255,'+(.2+.35*(.5+.5*Math.sin(t*.8+i)))+')'));
-    const horizon=c.createRadialGradient(380,202,0,380,202,320); horizon.addColorStop(0,'#31b7da28'); horizon.addColorStop(1,'#31b7da00');
-    c.fillStyle=horizon; c.fillRect(0,0,760,490);
-    // Perspective court and its grid.
-    poly(c,[[112,112],[648,112],[728,394],[32,394]],'#11263b');
-    for (let i=0;i<=12;i++) {
-      const a=i/12; line(c,112+536*a,112,32+696*a,394,'#5db6ce28');
-    }
-    for (let i=0;i<=9;i++) {
-      const a=i/9, y=112+282*a*a, inset=80*a*a;
-      line(c,112-inset,y,648+inset,y,'#5db6ce35');
-    }
-    glow(c,'#54e8ef',10,() => { line(c,112,112,32,394,'#54e8ef',2); line(c,32,394,728,394,'#54e8ef',2); });
-    glow(c,'#fa70b8',10,() => { line(c,648,112,728,394,'#fa70b8',2); line(c,112,112,648,112,'#779bbc',1); });
-    c.setLineDash([8,12]); line(c,380,112,380,394,'#92c6df99',2); c.setLineDash([]);
-    const sway=Math.sin(t*.8)*20;
-    glow(c,settings.color,24,() => {
-      poly(c,[[90,228+sway],[108,221+sway],[108,305+sway],[90,314+sway]],settings.color);
-      poly(c,[[108,221+sway],[116,224+sway],[116,301+sway],[108,305+sway]],'#278f9d');
-    });
-    glow(c,'#fa70b8',24,() => {
-      poly(c,[[650,177-sway],[668,183-sway],[668,255-sway],[650,250-sway]],'#fa70b8');
-      poly(c,[[642,180-sway],[650,177-sway],[650,250-sway],[642,247-sway]],'#a63e81');
-    });
-    const bx=385+Math.sin(t*1.35)*100, by=224+Math.cos(t*1.35)*32;
-    for (let i=12;i>=1;i--) {
-      const a=i/12; circle(c,bx-a*75,by+a*26,7*(1-a)+1,'rgba(84,232,239,'+(1-a)*.5+')');
-    }
-    glow(c,'#aefaff',24,() => circle(c,bx,by,8,'#e6ffff'));
-    c.fillStyle='#8da8c5'; c.font='bold 11px Consolas, monospace'; c.textAlign='left';
-    c.fillText('P1',48,425); c.textAlign='right'; c.fillText('CPU',711,425);
-    c.textAlign='center'; c.fillStyle='#a9c8db'; c.font='bold 12px Consolas, monospace'; c.fillText('◈  SUPER PONG  ◈',380,457);
-    for (let y=0;y<490;y+=4) line(c,0,y,760,y,'#00000012');
-  }
+  function drawPreview(t) { 
+    fitCanvas(preview,pctx,760,490); ArenaFX.preview(pctx,t,settings.color,settings.reduced); 
+  } 
   function paddle(c,x,y,h,color,style) {
+    if (style === 'neon') { ArenaFX.paddle(c,x,y,h,color); return; }
     const top=y-h/2;
     glow(c,color,style === 'neon' ? 20 : 7,() => {
       if (style === 'pixel') {
@@ -271,13 +261,7 @@
   }
   function drawCourt() {
     fitCanvas(court,ctx,W,H); const c=ctx;
-    const bg=c.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#10263a'); bg.addColorStop(.5,'#0c1527'); bg.addColorStop(1,'#281a33');
-    c.fillStyle=bg; c.fillRect(0,0,W,H);
-    for (let x=0;x<=W;x+=40) line(c,x,0,x,H,'#a1c6e00b');
-    for (let y=0;y<=H;y+=40) line(c,0,y,W,y,'#a1c6e00b');
-    c.setLineDash([10,15]); line(c,W/2,0,W/2,H,'#94b8d34d',2); c.setLineDash([]);
-    line(c,0,1,W,1,'#54e8ef55',2); line(c,0,H-1,W,H-1,'#fa70b855',2);
-    c.strokeStyle='#7595bc30'; c.lineWidth=2; c.beginPath(); c.arc(W/2,H/2,65,0,Math.PI*2); c.stroke();
+    ArenaFX.arena(c,visualTime,settings.reduced);
     if (!game) return;
     if (domainTime > 0) drawDomain(c,domainTime);
     if (game.effect('barrier') || game.effect('shield')) {
@@ -286,22 +270,41 @@
       for (let y=0;y<H;y+=25) line(c,x,y,x+10,y+12,settings.color+'77',1);
     }
     if (game.effect('echo')) paddle(c,PAD_X,H-game.playerY,BASE_H,settings.color+'99','classic');
+    if (settings.particles && !settings.reduced) {
+      c.save();
+      paddleTrail.forEach((y,i)=>{
+        c.globalAlpha=(i+1)/paddleTrail.length*.13;
+        rounded(c,PAD_X-3,y-game.paddleHeight/2,18,game.paddleHeight,6,settings.color);
+      });
+      c.restore();
+    }
     paddle(c,PAD_X,game.playerY,game.paddleHeight,settings.color,settings.style);
     paddle(c,W-PAD_X-PAD_W,game.cpuY,BASE_H,'#fa70b8','neon');
+    if (game.effect('scorch')) {
+      c.save(); c.globalAlpha=.7; c.strokeStyle='#ffab53'; c.lineWidth=2;
+      c.strokeRect(W-PAD_X-PAD_W-4,game.cpuY-BASE_H/2-4,PAD_W+8,BASE_H+8); c.restore();
+    }
     const b=game.ball;
     if (settings.trail && !settings.reduced && game.serve <= 0) {
       trail.forEach((p,i) => {
         const a=(i+1)/trail.length; circle(c,p.x,p.y,R*a*.8,'rgba(158,244,255,'+(a*.33)+')');
       });
     }
-    glow(c,'#9dfaff',18,() => circle(c,b.x,b.y,R,'#e7ffff'));
+    ArenaFX.orb(c,b.x,b.y,visualTime,settings.reduced);
+    scoreWaves.forEach(s=>ArenaFX.score(c,s.x,s.y,s.color,s.age,settings.reduced));
+    game.fireballs.forEach(f=>ArenaFX.fireball(c,f.x,f.y,f.age,settings.reduced));
+    explosions.forEach(e=>ArenaFX.explosion(c,e.x,e.y,e.age,settings.reduced || !settings.particles));
     rings.forEach(r => {
       const a=r.life/r.max; c.globalAlpha=a; c.strokeStyle=r.color; c.lineWidth=2;
       c.beginPath(); c.arc(r.x,r.y,8+(1-a)*46,0,Math.PI*2); c.stroke(); c.globalAlpha=1;
     });
+    c.save();c.globalCompositeOperation='lighter';
     particles.forEach(p => {
-      c.globalAlpha=p.life/p.max; c.fillStyle=p.color; c.fillRect(p.x,p.y,p.size,p.size); c.globalAlpha=1;
+      c.globalAlpha=p.life/p.max; c.fillStyle=p.color;
+      c.fillRect(p.x,p.y,p.size,p.size);
+      line(c,p.x,p.y,p.x-p.vx*.025,p.y-p.vy*.025,p.color,1);
     });
+    c.restore();
     if ((bannerTime > 0 || game.serve > 0) && mode === 'playing') {
       const text = bannerTime > 0 ? banner : 'READY';
       c.font='bold 20px Consolas, monospace'; c.textAlign='center'; c.textBaseline='middle';
@@ -314,6 +317,8 @@
   function updateEffects(dt) {
     particles.forEach(p => { p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.pow(.12,dt); p.vy*=Math.pow(.12,dt); p.life-=dt; });
     particles=particles.filter(p=>p.life>0); rings.forEach(r=>r.life-=dt); rings=rings.filter(r=>r.life>0);
+    explosions.forEach(e=>e.age+=dt); explosions=explosions.filter(e=>e.age<1.25);
+    scoreWaves.forEach(s=>s.age+=dt); scoreWaves=scoreWaves.filter(s=>s.age<.85);
     bannerTime=Math.max(0,bannerTime-dt); domainTime=Math.max(0,domainTime-dt);
   }
   function frame(now) {
@@ -332,6 +337,7 @@
         if (game.serve <= 0 && settings.trail) {
           trail.push({ x:game.ball.x,y:game.ball.y }); if (trail.length>13) trail.shift();
         } else trail=[];
+        paddleTrail.push(game.playerY); if (paddleTrail.length>7) paddleTrail.shift();
         updateHud();
       }
       drawCourt();

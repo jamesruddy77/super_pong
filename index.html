@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0b1020">
   <title>Super Pong · Arcade</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="visuals.css">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -19,7 +20,7 @@
       <section class="menu-panel">
         <div class="eyebrow"><span class="line"></span> ARCADE / 001</div>
         <h1>Super <em>Pong</em></h1>
-        <p class="intro">Classic paddle action. Extraordinary power.</p>
+        <p class="intro">Neon courts. Cosmic powers. One perfect rally.</p>
         <div id="mainMenu" class="menu-list">
           <button class="menu-item primary" id="playButton"><span class="menu-symbol">▶</span><span>Play<small>Start a match</small></span><b>›</b></button>
           <button class="menu-item" id="settingsButton"><span class="menu-symbol">⚙</span><span>Settings<small>Audio &amp; effects</small></span><b>›</b></button>
@@ -30,13 +31,14 @@
           <fieldset><legend>Game mode</legend><div class="choices" id="modeChoices"><button data-mode="normal" class="selected">Normal</button><button data-mode="power">Super Power</button></div></fieldset>
           <p class="hint" id="modeHint">Classic Pong with your customised paddle.</p>
           <fieldset><legend>Difficulty</legend><div class="choices" id="difficultyChoices"><button data-difficulty="easy">Easy</button><button data-difficulty="medium" class="selected">Medium</button><button data-difficulty="hard">Hard</button></div></fieldset>
+          <fieldset id="drawOptions" class="hidden"><legend>Power cards</legend><div class="choices"><button data-draw="random" class="selected">Random draw</button><button data-draw="fireball">Feature Fireball</button></div></fieldset>
           <button class="start-button" id="startButton">Start match <span>→</span></button>
         </div>
       </section>
       <section class="preview-panel" aria-label="Animated arcade court preview">
-        <div class="panel-top"><span><i class="live-dot"></i> COURT PREVIEW</span><span>SP–01</span></div>
+        <div class="panel-top"><span><i class="live-dot"></i> NEON ARENA</span><span>SP–02</span></div>
         <canvas id="preview" width="760" height="490"></canvas>
-        <div class="panel-bottom"><span>● &nbsp; ATTRACT MODE</span><span>16 : 9 &nbsp; / &nbsp; CRT</span></div>
+        <div class="panel-bottom"><span>● &nbsp; ATTRACT MODE</span><span>HOLOGRAPHIC &nbsp; / &nbsp; HDR</span></div>
       </section>
     </main>
 
@@ -49,7 +51,7 @@
       </div>
       <div class="match-foot"><div><span class="key">W</span> <span class="key">S</span> / <span class="key">↑</span> <span class="key">↓</span> Move &nbsp;·&nbsp; Mouse / touch supported</div><div id="powerStatus" class="power-status hidden"><button class="key action-key" id="activatePower">SPACE</button> <span id="powerText"></span></div><div><span class="key">ESC</span> Pause</div></div>
     </main>
-    <footer><span>SUPER PONG <i> / </i> ARCADE</span><span>LOCAL PLAYER &nbsp; • &nbsp; V1.0</span></footer>
+    <footer><span>SUPER PONG <i> / </i> ARCADE</span><span>LOCAL PLAYER &nbsp; • &nbsp; V2.0</span></footer>
   </div>
   <dialog id="settingsDialog"><div class="dialog-head"><div class="eyebrow">SYSTEM</div><button class="close" data-close="settingsDialog" aria-label="Close">×</button></div><h2>Settings</h2>
     <label class="setting-row">Music <input type="checkbox" id="musicSetting"></label>
@@ -67,6 +69,7 @@
   </dialog>
   <script src="core.js"></script>
   <script src="audio.js"></script>
+  <script src="fx.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

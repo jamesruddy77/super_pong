@@ -28,6 +28,19 @@
       gain.gain.exponentialRampToValueAtTime(.0001, time + duration);
       oscillator.connect(gain); gain.connect(destination); oscillator.start(time); oscillator.stop(time + duration + .02);
     }
+    flameNoise(time, duration, frequency, volume) {
+      const c=this.ctx;
+      if (!this.noiseBuffer) {
+        this.noiseBuffer=c.createBuffer(1,c.sampleRate,c.sampleRate);
+        const data=this.noiseBuffer.getChannelData(0);
+        for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+      }
+      const source=c.createBufferSource(), filter=c.createBiquadFilter(), gain=c.createGain();
+      source.buffer=this.noiseBuffer; filter.type='lowpass'; filter.frequency.setValueAtTime(frequency,time);
+      filter.frequency.exponentialRampToValueAtTime(180,time+duration);
+      gain.gain.setValueAtTime(volume,time);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+      source.connect(filter);filter.connect(gain);gain.connect(this.fxGain);source.start(time);source.stop(time+duration);
+    }
     schedule() {
       const c = this.ctx;
       if (!c || c.state !== 'running') return;
@@ -47,6 +60,12 @@
     effect(name) {
       if (!this.ctx || !this.settings.sfx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime + .01, d = this.fxGain;
+      if (name === 'fireLaunch' || name === 'fireImpact') {
+        const impact=name==='fireImpact';
+        this.flameNoise(t,impact ? .7 : .34,impact ? 3600 : 2400,impact ? .8 : .45);
+        this.tone(impact ? 125 : 260,t,impact ? .5 : .28,'triangle',.65,d,impact ? 48 : 650);
+        return;
+      }
       const sounds = { hit:[420,620,.09], wall:[230,190,.07], score:[220,660,.35], block:[550,880,.18], power:[330,740,.23], domain:[110,880,.75], select:[400,600,.08], serve:[300,390,.1], over:[440,220,.4] };
       const [a,b,len] = sounds[name] || sounds.select;
       this.tone(a,t,len,'square',.35,d,b);

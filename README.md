@@ -6,3 +6,7 @@
 
 Open index.html in a modern browser. See GAME_GUIDE.md for controls and power details.
 
+## Try Super Fireball
+
+Choose **Play → Super Power → Feature Fireball**, start the match, and select the Fireball card. Press **Space** during a rally to launch it.
+

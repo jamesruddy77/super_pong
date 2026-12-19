@@ -1,0 +1,99 @@
+/* Neon arena lighting and illustrated power cards */
+body {
+  background:#080b18;
+}
+.ambient {
+  background:
+    radial-gradient(ellipse at 76% 16%,#24385d 0,transparent 43%),
+    radial-gradient(ellipse at 9% 90%,#38234d 0,transparent 37%),
+    linear-gradient(#a6bfff08 1px,transparent 1px),
+    linear-gradient(90deg,#a6bfff08 1px,transparent 1px);
+  background-size:auto,auto,44px 44px,44px 44px;
+}
+.topbar { border-bottom-color:#35435f; }
+.brand-icon {
+  background:linear-gradient(145deg,#245266,#14233c 70%);
+  box-shadow:0 0 24px #54e8ef38,inset 0 0 12px #54e8ef24;
+}
+h1 em {
+  background:linear-gradient(175deg,#e0ffff 0%,#54e8ef 45%,#5d9bff 100%);
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-shadow:none;
+  filter:drop-shadow(0 0 16px #54e8ef38);
+}
+.menu-item {
+  background:linear-gradient(120deg,#1a2943ee,#11182ded);
+  box-shadow:inset 0 1px #ffffff0b,0 5px 16px #02071824;
+}
+.menu-item.primary {
+  background:linear-gradient(110deg,#17465a,#1b3048 70%,#202743);
+  box-shadow:inset 3px 0 var(--cyan),inset 0 1px #9efaff35,0 0 28px #42e1e421;
+}
+.preview-panel,.court-frame {
+  border-color:#4a6185;
+  box-shadow:0 24px 65px #02030b80,0 0 40px #4f80ff19,inset 0 1px #ffffff19;
+}
+.panel-top,.panel-bottom {
+  background:linear-gradient(110deg,#142139,#1b213b);
+}
+.panel-top { border-bottom:1px solid #536e9255; }
+.panel-bottom { border-top:1px solid #536e9255; }
+.scoreboard {
+  background:linear-gradient(100deg,#193b50,#19223d 48%,#3b2444);
+  box-shadow:inset 0 1px #ffffff17;
+}
+.score-side strong {
+  text-shadow:0 0 16px #86dfff60;
+}
+.court-overlay {
+  background:linear-gradient(135deg,#0b1529ed,#17132bed);
+}
+.power-card {
+  min-height:200px;
+  position:relative;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--rarity) 21%,transparent),transparent 64%),
+    linear-gradient(155deg,#1b2940,#10192a);
+}
+.card-art {
+  display:grid;
+  place-items:center;
+  width:100%;
+  height:52px;
+  color:var(--rarity);
+  background:
+    radial-gradient(ellipse at center,color-mix(in srgb,var(--rarity) 20%,transparent),transparent 70%);
+  border-bottom:1px solid color-mix(in srgb,var(--rarity) 28%,transparent);
+}
+.card-art svg {
+  width:45px;
+  height:45px;
+  filter:drop-shadow(0 0 7px var(--rarity));
+}
+.power-card[data-power="fireball"] {
+  --rarity:#ff9b45 !important;
+  background:radial-gradient(ellipse at 50% 0%,#71321d,#2a1c30 48%,#141a2c);
+}
+.power-card[data-power="fireball"] .card-art {
+  color:#ffab4d;
+  background:radial-gradient(ellipse at center,#f66c2938,transparent 70%);
+}
+.power-card[data-power="fireball"] .card-art svg {
+  fill:#ff8c2840;
+  filter:drop-shadow(0 0 9px #ff722a);
+}
+.power-card[data-power="fireball"] .rarity { color:#ffad61; }
+.action-key:not(:disabled) {
+  border-color:#55dce6;
+  box-shadow:0 0 12px #54e8ef33;
+}
+@media(max-width:680px) {
+  .power-card { min-height:0; }
+  .card-art { height:30px; }
+  .card-art svg { width:27px;height:27px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { transition-duration:.01ms !important; }
+}
