@@ -14,7 +14,7 @@ Move with **W A S D**, boost with **Shift**, and catch the ball with **E**. The 
 
 Open **Play → Online room → Create room** and share the four-digit code with your friend. Your friend opens **Play → Online room**, enters the code and selects **Join**. In Super Power mode, both players choose a card before the match starts.
 
-Rooms use PeerJS to introduce the browsers, then send game updates directly between them. Some networks may prevent a direct connection. Keep the host tab open during the match.
+Rooms relay game updates through EMQX’s public MQTT broker, so a direct browser connection is unnecessary. Game messages on this shared service are public. Keep the host tab open during the match. The public broker is intended for testing and can be unavailable.
 
 Catch works only when the ball is within 72 court units of the edge of your paddle.
 

@@ -21,7 +21,7 @@ Catch pulls the ball to your paddle for 0.5 seconds when the ball is within 72 c
 
 Choose **Play → Online room → Create room** to get a four-digit code. Share it with your friend, who selects **Join** and enters the code under Online room. The host's Normal or Super Power selection determines the match mode. In Super Power, each player chooses a card.
 
-PeerJS provides room discovery. The browsers then connect directly, so some network configurations may prevent a connection. Keep the host tab open while playing. Leaving the room ends the match for both players.
+Rooms use EMQX’s public MQTT broker to relay game updates. Messages are public, so do not put personal information in them. The broker is intended for testing and may be unavailable. Keep the host tab open while playing. Leaving the room ends the match for both players.
 
 ## Court and goals
 
@@ -39,4 +39,4 @@ Settings control music, sound effects, particles, reduced motion and volume. Cus
 
 ## Development
 
-The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js** and **node room-core.test.js** to check the physics, abilities and room simulation. PeerJS is included under its MIT license in PEERJS-LICENSE.txt.
+The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js**, **node room-core.test.js** and **node room-link.test.js** to check the physics and room flow. Add **--live** to the room-link test to test the public relay. MQTT.js is included under its MIT license in MQTT-LICENSE.md.

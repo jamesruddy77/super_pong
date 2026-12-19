@@ -525,7 +525,7 @@
             }
           }
           updateEffects(dt);session.sendTime+=dt;
-          if(session.sendTime>=1/30){session.sendTime=0;roomLink.send({type:'input',input:movement()});}
+          if(session.sendTime>=1/20){session.sendTime=0;roomLink.send({type:'input',input:movement()});}
         } else {
           accumulator+=dt;
           const tick=1/120;
@@ -544,7 +544,7 @@
       }
       if(session?.role==='host'&&session.started&&(mode==='playing'||session.events.length)){
         session.sendTime+=dt;
-        if(session.sendTime>=1/30||session.events.length||mode==='over'){
+        if(session.sendTime>=1/15||session.events.length||mode==='over'){
           session.sendTime=0;
           roomLink.send({type:'snapshot',state:game.snapshot(),events:session.events.splice(0)});
         }
