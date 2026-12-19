@@ -81,7 +81,7 @@
     c.restore();
     c.fillStyle='#080d1cbb';c.fillRect(0,0,W,38);c.fillRect(0,H-33,W,33);
     c.textAlign='center';c.fillStyle='#ffe6a6';c.font='bold 19px Consolas, monospace';
-    c.fillText(s.player?'PLAYER GOAL':'CPU GOAL',W/2,26);
+    c.fillText(s.player?'PLAYER GOAL':settings.online?'OPPONENT GOAL':'CPU GOAL',W/2,26);
     c.fillStyle='#d3e5ff';c.font='bold 10px Consolas, monospace';c.fillText('GOAL REPLAY',W/2,H-12);
   }
   root.ArenaCinema={domain,goal};

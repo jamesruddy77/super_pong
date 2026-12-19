@@ -39,6 +39,10 @@ for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
 }
 {
   const g=live();g.ball={x:700,y:120,vx:-500,vy:80};
+  assert.equal(g.catchBall(),false,'cannot catch across the court');
+  g.ball={x:g.player.x+PAD_W/2+73,y:g.player.y,vx:-500,vy:80};
+  assert.equal(g.catchBall(),false,'outside catch radius');
+  g.ball.x=g.player.x+PAD_W/2+72;
   assert.equal(g.catchBall(),true);assert.equal(g.ball.vx,0);assert.equal(g.ball.vy,0);
   for(let i=0;i<30;i++)g.step(tick,{x:1});
   assert.equal(g.ball.y,g.player.y);assert.ok(g.held>0);

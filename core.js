@@ -1,6 +1,6 @@
 (function(root) {
   'use strict';
-  const W=960,H=520,PAD_X=30,PAD_W=22,BASE_H=94,R=7,GOAL_H=170,GOAL_TOP=(H-GOAL_H)/2;
+  const W=960,H=520,PAD_X=30,PAD_W=22,BASE_H=94,R=7,GOAL_H=170,GOAL_TOP=(H-GOAL_H)/2,CATCH_RADIUS=72;
   const TIERS={
     normal:{label:'Normal',color:'#65dce9',weight:60}, rare:{label:'Rare',color:'#709dff',weight:25},
     epic:{label:'Epic',color:'#d087ff',weight:12}, legendary:{label:'Legendary',color:'#ffd27b',weight:3}
@@ -69,9 +69,15 @@
     }
     catchBall() {
       if(this.over||this.celebration||this.serve>0||this.held>0||this.catchCooldown>0||this.player.stun>0)return false;
+      if(!this.canCatch(this.player,this.paddleHeight))return false;
       this.held=.5;this.catchCooldown=4;this.holdDir=this.player.x<W-55?1:-1;
       this.ball.vx=0;this.ball.vy=0;this.attachBall();
       this.emit('catch',{x:this.ball.x,y:this.ball.y});return true;
+    }
+    canCatch(p=this.player,height=this.paddleHeight) {
+      const dx=Math.max(0,Math.abs(this.ball.x-p.x)-PAD_W/2);
+      const dy=Math.max(0,Math.abs(this.ball.y-p.y)-height/2);
+      return Math.hypot(dx,dy)<=CATCH_RADIUS;
     }
     attachBall() {
       this.ball.x=clamp(this.player.x+this.holdDir*(PAD_W/2+R+2),R,W-R);
@@ -164,7 +170,7 @@
         this.boostHit=true;const v=unit(this.boostVector.x,this.boostVector.y);
         q.stun=1.35;q.vx=v.x*710;q.vy=v.y*710;
         q.x+=v.x*(ox+3);q.y+=v.y*(oy+3);this.bound(q,BASE_H);
-        this.emit('stun',{x:q.x,y:q.y});return;
+        this.emit('stun',{x:q.x,y:q.y,player:false});return;
       }
       if(ox<oy){const s=dx>=0?1:-1;p.x-=s*ox/2;if(!this.effect('domain')&&q.stun<=0)q.x+=s*ox/2;}
       else {const s=dy>=0?1:-1;p.y-=s*oy/2;if(!this.effect('domain')&&q.stun<=0)q.y+=s*oy/2;}
@@ -233,6 +239,6 @@
       }
     }
   }
-  const api={W,H,PAD_X,PAD_W,BASE_H,R,GOAL_H,GOAL_TOP,TIERS,POWERS,clamp,drawCards,Game};
+  const api={W,H,PAD_X,PAD_W,BASE_H,R,GOAL_H,GOAL_TOP,CATCH_RADIUS,TIERS,POWERS,clamp,drawCards,Game};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PongCore=api;
 })(globalThis);

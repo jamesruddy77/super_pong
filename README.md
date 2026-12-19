@@ -10,6 +10,14 @@ Open index.html in a modern browser. See GAME_GUIDE.md for controls and power de
 
 Move with **W A S D**, boost with **Shift**, and catch the ball with **E**. The Boost and Catch buttons also work with touch. Only the centre openings at each end score.
 
+## Play online
+
+Open **Play → Online room → Create room** and share the four-digit code with your friend. Your friend opens **Play → Online room**, enters the code and selects **Join**. In Super Power mode, both players choose a card before the match starts.
+
+Rooms use PeerJS to introduce the browsers, then send game updates directly between them. Some networks may prevent a direct connection. Keep the host tab open during the match.
+
+Catch works only when the ball is within 72 court units of the edge of your paddle.
+
 ## Try Super Fireball
 
 Choose **Play → Super Power → Feature Fireball**, start the match, and select the Fireball card. Press **Space** during a rally to launch it.

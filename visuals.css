@@ -94,6 +94,20 @@ h1 em {
   .card-art { height:30px; }
   .card-art svg { width:27px;height:27px; }
 }
+.online-option { display:flex;justify-content:space-between;align-items:center;width:100%; }
+.room-title { font-size:clamp(25px,3vw,38px);letter-spacing:-.05em;margin:0; }
+.room-actions,.join-form { display:grid;gap:9px; }
+.join-form { margin-top:5px; }
+.join-form label { font:700 11px var(--mono);letter-spacing:1px;color:var(--muted);text-transform:uppercase; }
+.join-form>div { display:flex;gap:8px; }
+.join-form input {
+  width:100%;min-width:0;background:#101b2d;color:var(--text);
+  border:1px solid #354963;border-radius:8px;padding:10px 12px;font:700 20px var(--mono);letter-spacing:5px;
+}
+.room-status { padding:14px;border:1px solid #3d6c81;background:#173247;border-radius:10px;font:700 15px var(--mono);color:var(--cyan); }
+.room-status.error { color:#ffad9d;border-color:#884a46;background:#38232d; }
+.room-note { font-size:11px;line-height:1.4; }
+.match-foot .key:disabled { opacity:.45; }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition-duration:.01ms !important; }
 }

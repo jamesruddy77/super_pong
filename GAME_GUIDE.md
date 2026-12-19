@@ -15,7 +15,13 @@ Play at [Super Pong online](https://jamesruddy77.github.io/super_pong/) or open 
 
 Boost travels in the current movement direction for 0.52 seconds. With no direction selected it travels right. Contact with the CPU during a boost stuns and flings its paddle. Boost has a four-second cooldown.
 
-Catch pulls the ball to your paddle for 0.5 seconds, clearing its momentum. It then releases with a fresh velocity. Catch has a four-second cooldown.
+Catch pulls the ball to your paddle for 0.5 seconds when the ball is within 72 court units of the paddle's edge. It clears the ball's momentum and releases it with a fresh velocity. Catch has a four-second cooldown.
+
+## Online rooms
+
+Choose **Play → Online room → Create room** to get a four-digit code. Share it with your friend, who selects **Join** and enters the code under Online room. The host's Normal or Super Power selection determines the match mode. In Super Power, each player chooses a card.
+
+PeerJS provides room discovery. The browsers then connect directly, so some network configurations may prevent a connection. Keep the host tab open while playing. Leaving the room ends the match for both players.
 
 ## Court and goals
 
@@ -33,4 +39,4 @@ Settings control music, sound effects, particles, reduced motion and volume. Cus
 
 ## Development
 
-The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js** to check the physics and abilities.
+The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js** and **node room-core.test.js** to check the physics, abilities and room simulation. PeerJS is included under its MIT license in PEERJS-LICENSE.txt.

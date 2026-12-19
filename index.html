@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1020">
   <title>Super Pong · Arcade</title>
-  <link rel="stylesheet" href="styles.css?v=3">
-  <link rel="stylesheet" href="visuals.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="visuals.css?v=4">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -33,6 +33,23 @@
           <fieldset><legend>Difficulty</legend><div class="choices" id="difficultyChoices"><button data-difficulty="easy">Easy</button><button data-difficulty="medium" class="selected">Medium</button><button data-difficulty="hard">Hard</button></div></fieldset>
           <fieldset id="drawOptions" class="hidden"><legend>Power cards</legend><div class="choices"><button data-draw="random" class="selected">Random draw</button><button data-draw="fireball">Feature Fireball</button></div></fieldset>
           <button class="start-button" id="startButton">Start match <span>→</span></button>
+          <button class="small-button online-option" id="onlineButton">◎ &nbsp; Online room <span>→</span></button>
+        </div>
+        <div id="roomMenu" class="setup hidden">
+          <button class="back" id="backRooms">‹ &nbsp; Match setup</button>
+          <div class="eyebrow">ONLINE / ROOM PLAY</div>
+          <h2 class="room-title">Play with a friend</h2>
+          <p class="hint" id="roomModeHint">Create a room or enter a friend's four-digit code.</p>
+          <div id="roomActions" class="room-actions">
+            <button class="start-button" id="createRoom">Create room <span>→</span></button>
+            <form id="joinRoomForm" class="join-form">
+              <label for="roomCode">Room code</label>
+              <div><input id="roomCode" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required><button class="small-button" type="submit">Join</button></div>
+            </form>
+          </div>
+          <div id="roomStatus" class="room-status hidden" role="status" aria-live="polite"></div>
+          <button id="cancelRoom" class="small-button hidden">Cancel connection</button>
+          <p class="hint room-note">Connections use PeerJS to find your opponent. Your browsers connect directly and may share network addresses.</p>
         </div>
       </section>
       <section class="preview-panel" aria-label="Animated arcade court preview">
@@ -45,7 +62,7 @@
     <main id="match" class="match hidden">
       <div class="match-top"><div><span class="eyebrow">LIVE MATCH</span><div id="matchLabel" class="match-label"></div></div><button class="small-button" id="pauseButton">Ⅱ &nbsp; Pause</button></div>
       <div class="court-frame">
-        <div class="scoreboard"><div class="score-side"><i id="playerSwatch"></i><span>PLAYER</span><strong id="playerScore">0</strong></div><div class="score-mid">FIRST TO 7<small id="roundLabel">RALLY 01</small></div><div class="score-side opponent"><strong id="aiScore">0</strong><span>CPU</span><i></i></div></div>
+        <div class="scoreboard"><div class="score-side"><i id="playerSwatch"></i><span>PLAYER</span><strong id="playerScore">0</strong></div><div class="score-mid">FIRST TO 7<small id="roundLabel">RALLY 01</small></div><div class="score-side opponent"><strong id="aiScore">0</strong><span id="opponentLabel">CPU</span><i></i></div></div>
         <canvas id="court" width="960" height="520" aria-label="Pong court. Move in two dimensions with WASD, arrow keys, or the pointer."></canvas>
         <button id="skipReplay" class="small-button replay-skip hidden">Skip replay ›</button>
         <div id="courtOverlay" class="court-overlay hidden"></div>
@@ -71,10 +88,13 @@
     <label class="setting-row">Ball trail <input type="checkbox" id="trailSetting"></label>
     <button class="start-button" data-close="customDialog">Done <span>✓</span></button>
   </dialog>
-  <script src="core.js?v=3"></script>
-  <script src="audio.js?v=3"></script>
-  <script src="fx.js?v=3"></script>
-  <script src="cinematics.js?v=3"></script>
-  <script src="game.js?v=3"></script>
+  <script src="core.js?v=4"></script>
+  <script src="room-core.js?v=4"></script>
+  <script src="peerjs.min.js?v=1.5.5"></script>
+  <script src="room-link.js?v=4"></script>
+  <script src="audio.js?v=4"></script>
+  <script src="fx.js?v=4"></script>
+  <script src="cinematics.js?v=4"></script>
+  <script src="game.js?v=4"></script>
 </body>
 </html>
