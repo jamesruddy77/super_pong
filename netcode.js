@@ -23,7 +23,7 @@
     return [point(s.player),point(s.cpu),point(s.ball),side(s.local),side(s.guest),s.playerScore,s.cpuScore,
       s.rally,n(s.time),n(s.serve),s.fireballs.map(f=>[n(f.x),n(f.y),n(f.vx),n(f.vy),n(f.age),f.owner||0]),
       c?[+c.player,n(c.t),n(c.duration),point(c.scorer),point(c.loser)]:null,+s.over,s.opponentHeight,
-      n(s.playerRespawn),n(s.cpuRespawn)];
+      n(s.playerRespawn),n(s.cpuRespawn),s.cataclysm?[n(s.cataclysm.t),n(s.cataclysm.duration),+s.cataclysm.player]:null];
   }
   function unpack(s){
     const c=s[11];
@@ -31,7 +31,8 @@
       playerScore:s[5],cpuScore:s[6],rally:s[7],time:s[8],serve:s[9],
       fireballs:s[10].map(f=>({x:f[0],y:f[1],vx:f[2],vy:f[3],age:f[4],owner:f[5]})),
       celebration:c?{player:!!c[0],t:c[1],duration:c[2],scorer:unpoint(c[3]),loser:unpoint(c[4])}:null,
-      over:!!s[12],opponentHeight:s[13],playerRespawn:s[14],cpuRespawn:s[15]};
+      over:!!s[12],opponentHeight:s[13],playerRespawn:s[14],cpuRespawn:s[15],
+      cataclysm:s[16]?{t:s[16][0],duration:s[16][1],player:!!s[16][2]}:null};
   }
   class Prediction {
     constructor(){this.seq=1;this.history=[];this.game=null;this.offset={x:0,y:0};}
@@ -41,7 +42,7 @@
       g.cooldown=Math.max(0,g.cooldown-dt);g.player.stun=Math.max(0,g.player.stun-dt);
       for(const k of Object.keys(g.effects))g.effects[k]=Math.max(0,g.effects[k]-dt);
       g.tickCharge(dt);
-      if(!g.opponentEffects?.domain&&!g.celebration&&!g.over){
+      if(!g.opponentEffects?.domain&&!g.celebration&&!g.cataclysm&&!g.over){
         const controls=g.opponentEffects?.mirage?{...input,y:-(input.y||0),
           target:input.target?{x:input.target.x,y:Math.max(0,Math.min(520,2*g.player.y-input.target.y))}:null}:input;
         g.movePlayer(dt*(g.opponentEffects?.scorch ? .25 : 1),controls);
@@ -73,7 +74,7 @@
       g.player={...view.player};g.cpu={...view.cpu};g.ball={...view.ball};
       g.effects={...view.effects};g.opponentEffects={...view.opponentEffects};
       g.boostVector={...view.boostVector};g.charge=view.charge?{...view.charge}:null;
-      g.beam=null;g.celebration=view.celebration;
+      g.beam=null;g.celebration=view.celebration;g.cataclysm=view.cataclysm;
       for(const e of this.history){if(e.kind)this.perform(e.kind,e.input);else this.advance(e.dt,e.input);}
       this.offset={x:0,y:0};
       if(old&&Math.hypot(old.x-g.player.x,old.y-g.player.y)<90){

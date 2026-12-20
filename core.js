@@ -2,9 +2,9 @@
   'use strict';
   const W=960,H=520,PAD_X=30,PAD_W=22,BASE_H=94,R=7,GOAL_H=170,GOAL_TOP=(H-GOAL_H)/2,CATCH_RADIUS=72;
   const TIERS={
-    normal:{label:'Normal',color:'#65dce9',weight:58}, rare:{label:'Rare',color:'#709dff',weight:25},
+    normal:{label:'Normal',color:'#65dce9',weight:57.75}, rare:{label:'Rare',color:'#709dff',weight:25},
     epic:{label:'Epic',color:'#d087ff',weight:12}, legendary:{label:'Legendary',color:'#ffd27b',weight:4},
-    mythic:{label:'Mythic',color:'#ff80c8',weight:1}
+    mythic:{label:'Mythic',color:'#ff80c8',weight:1}, transcendent:{label:'Transcendent',color:'#ffad55',weight:.25}
   };
   const POWERS=[
     {id:'rush',name:'Quickstep',tier:'normal',desc:'Move your paddle faster for 8 seconds.',cooldown:14},
@@ -23,7 +23,8 @@
     {id:'limitless',name:'Limitless',tier:'legendary',desc:'Guard your goal for 10 seconds. Block 5 times to unlock Domain Expansion.',cooldown:16},
     {id:'singularity',name:'Singularity',tier:'legendary',desc:'Slow the ball and expand your paddle for 10 seconds.',cooldown:22},
     {id:'zoltraak',name:'Zoltraak',tier:'legendary',desc:'Hold Space to grow the circle and beam. Release to disperse the opponent for 15 seconds.',cooldown:25},
-    {id:'dominion',name:'Celestial Dominion',tier:'mythic',desc:'Freeze your opponent for 6 seconds, widen your paddle, slow the ball and guard your goal for 10 seconds.',cooldown:40}
+    {id:'dominion',name:'Celestial Dominion',tier:'mythic',desc:'Freeze your opponent for 6 seconds, widen your paddle, slow the ball and guard your goal for 10 seconds.',cooldown:40},
+    {id:'cataclysm',name:'Cataclysm',tier:'transcendent',desc:'Summon a falling meteor. The cinematic ends with an instant match victory.',cooldown:0}
   ];
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function unit(x,y,fx=1,fy=0) { const n=Math.hypot(x,y);return n>1e-8?{x:x/n,y:y/n}:{x:fx,y:fy}; }
@@ -55,7 +56,7 @@
       this.blocks=0;this.domainReady=false;this.over=false;this.fireballs=[];this.celebration=null;
       this.boostLeft=0;this.boostCooldown=0;this.boostVector={x:1,y:0};this.boostHit=false;
       this.held=0;this.catchCooldown=0;this.holdDir=1;
-      this.charge=null;this.beam=null;this.playerRespawn=0;this.cpuRespawn=0;
+      this.charge=null;this.beam=null;this.cataclysm=null;this.playerRespawn=0;this.cpuRespawn=0;
       this.ball={x:W/2,y:H/2,vx:0,vy:0};this.serve=1;this.serveDir=1;
     }
     effect(n){return (this.effects[n]||0)>0;}
@@ -66,13 +67,13 @@
       if(y!==p.y){p.y=y;if(p.stun>0)p.vy*=-.6;}
     }
     startBoost(input={}) {
-      if(this.over||this.celebration||this.charge||this.playerRespawn>0||this.player.stun>0||this.boostCooldown>0)return false;
+      if(this.over||this.celebration||this.cataclysm||this.charge||this.playerRespawn>0||this.player.stun>0||this.boostCooldown>0)return false;
       const v=input.target?unit(input.target.x-this.player.x,input.target.y-this.player.y):unit(input.x||0,input.y||0);
       this.boostVector=v;this.boostLeft=.52;this.boostCooldown=4;this.boostHit=false;
       this.emit('boost',{x:this.player.x,y:this.player.y});return true;
     }
     catchBall() {
-      if(this.over||this.celebration||this.charge||this.playerRespawn>0||this.serve>0||this.held>0||this.catchCooldown>0||this.player.stun>0)return false;
+      if(this.over||this.celebration||this.cataclysm||this.charge||this.playerRespawn>0||this.serve>0||this.held>0||this.catchCooldown>0||this.player.stun>0)return false;
       if(!this.canCatch(this.player,this.paddleHeight))return false;
       this.held=.5;this.catchCooldown=4;this.holdDir=this.player.x<W-55?1:-1;
       this.ball.vx=0;this.ball.vy=0;this.attachBall();
@@ -88,13 +89,17 @@
       this.ball.y=this.player.y;
     }
     activate() {
-      if(!this.power||this.power.id==='zoltraak'||this.charge||this.playerRespawn>0||this.over||this.celebration)return false;
+      if(!this.power||this.power.id==='zoltraak'||this.charge||this.playerRespawn>0||this.over||this.celebration||this.cataclysm)return false;
       if(this.power.id==='limitless'&&this.domainReady) {
         this.domainReady=false;this.blocks=0;this.effects.domain=7;this.effects.barrier=7;
         this.cooldown=this.power.cooldown;this.emit('domain',{});return true;
       }
       if(this.cooldown>0)return false;
       const id=this.power.id;
+      if(id==='cataclysm'){
+        this.cataclysm={t:0,duration:7,player:true};this.playerScore=7;
+        this.emit('cataclysm',{player:true});return true;
+      }
       if(id==='dominion'){
         Object.assign(this.effects,{dominion:10,domain:6,barrier:10,wide:10,slow:10});
         this.cooldown=this.power.cooldown;this.emit('dominion',{x:this.player.x,y:this.player.y});return true;
@@ -117,7 +122,7 @@
       this.cooldown=this.power.cooldown;this.emit('power',{id});return true;
     }
     beginCharge() {
-      if(this.power?.id!=='zoltraak'||this.over||this.celebration||this.charge||
+      if(this.power?.id!=='zoltraak'||this.over||this.celebration||this.cataclysm||this.charge||
         this.cooldown>0||this.playerRespawn>0||this.player.stun>0||this.serve>0)return false;
       this.charge={time:0,dir:1};this.emit('chargeStart',{x:this.player.x,y:this.player.y});return true;
     }
@@ -240,6 +245,11 @@
     }
     step(dt,input={}) {
       if(this.over)return;
+      if(this.cataclysm){
+        const s=this.cataclysm;s.t=Math.min(s.duration,s.t+dt);
+        if(s.t>=s.duration){this.cataclysm=null;this.over=true;this.emit('over',{player:s.player});}
+        return;
+      }
       if(this.celebration){
         const s=this.celebration,old=s.t;s.t+=dt;
         for(const cue of [.72,.98,1.24,1.82])if(old<cue&&s.t>=cue)this.emit(cue===1.82?'comicKick':'comicHit',{});

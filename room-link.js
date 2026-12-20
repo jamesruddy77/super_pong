@@ -1,7 +1,7 @@
 (function(root) {
   'use strict';
   const BROKER='wss://broker.emqx.io:8084/mqtt';
-  const BASE='super-pong-arcade/v5/';
+  const BASE='super-pong-arcade/v6/';
   const lobby=code=>BASE+'lobby/'+code;
   const channel=(room,side)=>BASE+'game/'+room+'/'+side;
   function randomId(){

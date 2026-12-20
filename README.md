@@ -34,3 +34,7 @@ In local Super Power matches, the CPU draws and uses its own power. The match la
 
 Choose **Feature Dominion** to guarantee the Mythic Celestial Dominion card. Activate it with Space to freeze the opponent for six seconds, widen your paddle, slow the ball and guard your goal for ten seconds. It has a 40-second cooldown.
 
+## Try Cataclysm
+
+Choose **Play → Super Power → Feature Cataclysm**, then select the Transcendent card. Press **Space** to begin the meteor cinematic and win the match. CPUs and online opponents can use it too. Its initial random draw weight is 0.25%.
+

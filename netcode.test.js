@@ -39,4 +39,11 @@ const power=id=>POWERS.find(p=>p.id===id);
   const s=viewSnapshot(unpack(pack(g.snapshot())));
   assert.equal(s.cpuRespawn,15);assert.ok(s.beam);
 }
-console.log('Prediction, compression and Zoltraak tests passed');
+{
+  const g=new RoomGame();g.guest.power=power('cataclysm');g.guestAction('power');
+  const s=viewSnapshot(unpack(JSON.parse(JSON.stringify(pack(g.snapshot())))));
+  assert.equal(s.cataclysm.player,true);assert.equal(s.cataclysm.duration,7);
+  const v=new Game();const p=new Prediction();p.reconcile(s,0);
+  const x=p.game.player.x;p.record(1/60,{x:1,y:0});assert.equal(p.game.player.x,x);
+}
+console.log('Prediction, compression and power tests passed');

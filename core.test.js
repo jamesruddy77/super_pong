@@ -4,7 +4,7 @@ const {Game,POWERS,drawCards,W,H,R,PAD_W,GOAL_TOP}=require('./core.js');
 const power=id=>POWERS.find(p=>p.id===id);
 const tick=1/120;
 function live(options={}){const g=new Game(options);g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};return g;}
-assert.equal(POWERS.length,17);
+assert.equal(POWERS.length,18);
 for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
 {
   const g=live(),x=g.player.x,y=g.player.y;
@@ -95,5 +95,16 @@ for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
   const x=g.cpu.x,y=g.cpu.y;
   for(let i=0;i<60;i++)g.step(tick,{x:1});
   assert.equal(g.cpu.x,x);assert.equal(g.cpu.y,y);
+}
+{
+  const events=[],g=live({power:power('cataclysm'),onEvent:(t,e)=>events.push({t,e})});
+  const x=g.player.x,ball={...g.ball};
+  assert.equal(g.activate(),true);assert.equal(g.playerScore,7);
+  assert.equal(g.activate(),false);assert.equal(g.startBoost(),false);assert.equal(g.catchBall(),false);
+  g.step(3,{x:1,y:1});assert.equal(g.player.x,x);assert.deepEqual(g.ball,ball);
+  assert.equal(g.over,false);g.step(4);
+  assert.equal(g.over,true);assert.equal(g.cataclysm,null);
+  assert.equal(events.filter(e=>e.t==='over').length,1);
+  assert.equal(events.find(e=>e.t==='over').e.player,true);
 }
 console.log('Pong arena tests passed');

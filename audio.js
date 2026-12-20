@@ -60,6 +60,15 @@
     effect(name) {
       if (!this.ctx || !this.settings.sfx || this.ctx.state !== 'running') return;
       const t = this.ctx.currentTime + .01, d = this.fxGain;
+      if(name==='cataclysm'){
+        this.tone(55,t,2.8,'sine',.7,d,145);
+        this.tone(164,t+.2,1.8,'triangle',.25,d,440);return;
+      }
+      if(name==='meteorImpact'){
+        this.flameNoise(t,1.1,2400,.65);
+        this.tone(95,t,.95,'sine',.75,d,35);
+        this.tone(330,t+.05,.6,'triangle',.25,d,75);return;
+      }
       if (name === 'fireLaunch' || name === 'fireImpact') {
         const impact=name==='fireImpact';
         this.flameNoise(t,impact ? .7 : .34,impact ? 3600 : 2400,impact ? .8 : .45);

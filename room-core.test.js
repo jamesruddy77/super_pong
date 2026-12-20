@@ -73,4 +73,16 @@ function live(){const g=new RoomGame();g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};
   g.guest.effects.mirage=4;g.step(1/120,{x:0,y:1});
   assert.ok(g.player.y<y,'Mirage reverses vertical controls');
 }
+{
+  const g=live();g.guest.power=power('cataclysm');
+  assert.equal(g.guestAction('power'),true);assert.equal(g.cpuScore,7);
+  assert.equal(g.cataclysm.player,false);assert.equal(g.guestAction('power'),false);
+  const view=viewSnapshot(g.snapshot());assert.equal(view.cataclysm.player,true);
+  g.step(7);assert.equal(g.over,true);assert.equal(g.cpuScore,7);
+}
+{
+  const g=new CpuGame({cpuPower:power('cataclysm')});g.serve=0;g.aiAction=0;
+  g.step(1/120);assert.equal(g.cataclysm.player,false);assert.equal(g.cpuScore,7);
+  g.step(7);assert.equal(g.over,true,'CPU can win with Cataclysm');
+}
 console.log('Online room and CPU power tests passed');

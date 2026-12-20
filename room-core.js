@@ -29,7 +29,7 @@
       g.fireballs=[];
     }
     guestAction(action,input={}) {
-      if(this.over||this.celebration||this.effect('domain')||this.cpuRespawn>0)return false;
+      if(this.over||this.celebration||this.cataclysm||this.effect('domain')||this.cpuRespawn>0)return false;
       const g=this.guest;
       this.syncGuest();
       let ok=false;
@@ -40,6 +40,9 @@
       if(action==='chargeEnd')ok=g.endCharge();
       if(action==='chargeCancel'){g.cancelCharge();return true;}
       if(!ok)return false;
+      if(action==='power'&&g.cataclysm){
+        this.cataclysm={...g.cataclysm,player:false};this.cpuScore=7;g.cataclysm=null;
+      }
       if(action==='chargeEnd'&&g.cpuRespawn>0)this.playerRespawn=g.cpuRespawn;
       if(action==='catch'||(action==='power'&&g.power?.id==='pulse'))this.ball=flipP(g.ball);
       if(action==='power')for(const f of g.fireballs)this.fireballs.push({...flipP(f),vy:f.vy,owner:1});
@@ -108,7 +111,7 @@
     }
     step(dt,input={}) {
       if(this.over)return;
-      if(this.celebration){super.step(dt,input);return;}
+      if(this.celebration||this.cataclysm){super.step(dt,input);return;}
       const g=this.guest;this.remoteInput=input.remote||{};
       g.tickCharge(dt);
       if(this.effect('domain')||this.cpuRespawn>0)g.cancelCharge();
@@ -146,14 +149,14 @@
       const side=o=>Object.fromEntries(fields.map(k=>[k,o[k]]));
       return {player:this.player,cpu:this.cpu,ball:this.ball,local:side(this),guest:side(g),
         playerScore:this.playerScore,cpuScore:this.cpuScore,rally:this.rally,time:this.time,serve:this.serve,
-        fireballs:this.fireballs,celebration:this.celebration,over:this.over,opponentHeight:g.paddleHeight,
+        fireballs:this.fireballs,celebration:this.celebration,cataclysm:this.cataclysm,over:this.over,opponentHeight:g.paddleHeight,
         playerRespawn:this.playerRespawn,cpuRespawn:this.cpuRespawn};
     }
   }
   class CpuGame extends RoomGame {
     constructor(options={}){
       super(options);
-      const cards=drawCards(this.random),rank={normal:0,rare:1,epic:2,legendary:3,mythic:4};
+      const cards=drawCards(this.random),rank={normal:0,rare:1,epic:2,legendary:3,mythic:4,transcendent:5};
       this.guest.power=options.cpuPower===undefined
         ? (this.difficulty==='hard'?cards.reduce((a,b)=>rank[b.tier]>rank[a.tier]?b:a):cards[0])
         : options.cpuPower;
@@ -178,7 +181,7 @@
       super.moveCpu(dt*speed/420);
     }
     step(dt,input={}){
-      if(!this.over&&!this.celebration){
+      if(!this.over&&!this.celebration&&!this.cataclysm){
         const g=this.guest,b=this.ball,p=g.power;
         this.aiAction-=dt;
         if(g.charge){
@@ -195,7 +198,7 @@
             if(this.player.x<this.cpu.x&&Math.abs(this.player.y-this.cpu.y)<100){
               if(this.guestAction('chargeStart'))this.chargeGoal={easy:.8,medium:1.5,hard:2.2}[this.difficulty]||1.5;
             }
-          }else if(threat||['mirage','fireball','pulse','dominion','limitless','shield'].includes(p.id)){
+          }else if(threat||['mirage','fireball','pulse','dominion','cataclysm','limitless','shield'].includes(p.id)){
             this.guestAction('power');
           }
           this.aiAction=.35+this.random()*.4;
@@ -214,10 +217,11 @@
       playerRespawn:mirror?s.cpuRespawn:s.playerRespawn,cpuRespawn:mirror?s.playerRespawn:s.cpuRespawn,
       fireballs:(s.fireballs||[]).map(f=>mirror?{...flipP(f),owner:1-(f.owner||0)}:f)};
     if(s.celebration&&mirror)out.celebration={...s.celebration,player:!s.celebration.player,scorer:flipP(s.celebration.scorer),loser:flipP(s.celebration.loser)};
+    if(s.cataclysm&&mirror)out.cataclysm={...s.cataclysm,player:!s.cataclysm.player};
     return out;
   }
   function applySnapshot(game,s) {
-    const fields=['player','cpu','ball','power','effects','cooldown','blocks','domainReady','boostLeft','boostCooldown','boostVector','boostHit','held','catchCooldown','holdDir','charge','beam','playerRespawn','cpuRespawn','playerScore','cpuScore','rally','time','serve','fireballs','celebration','over','opponentEffects','opponentHeight','opponentCharge','opponentBeam'];
+    const fields=['player','cpu','ball','power','effects','cooldown','blocks','domainReady','boostLeft','boostCooldown','boostVector','boostHit','held','catchCooldown','holdDir','charge','beam','playerRespawn','cpuRespawn','playerScore','cpuScore','rally','time','serve','fireballs','celebration','cataclysm','over','opponentEffects','opponentHeight','opponentCharge','opponentBeam'];
     fields.forEach(k=>{if(s[k]!==undefined)game[k]=s[k];});
   }
   const api={RoomGame,CpuGame,viewSnapshot,applySnapshot,flipEvent};

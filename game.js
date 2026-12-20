@@ -17,7 +17,7 @@
   document.addEventListener('keydown', () => audio.unlock(), { capture:true, once:true });
   let mode = 'lobby', game = null, keys = new Set(), pointer = null, particles = [], rings = [], trail = [];
   let banner = '', bannerTime = 0, domainTime = 0, last = 0, accumulator = 0, visualTime = 0, explosions = [], scoreWaves = [], paddleTrail = [];
-  let session=null,chargeHeld=false,scanPattern=null;
+  let session=null,chargeHeld=false,scanPattern=null,meteorImpact=false;
   const roomLink=new PongRoomLink.RoomLink({
     status:roomStatus,connected:roomConnected,message:roomMessage,disconnected:roomDisconnected
   });
@@ -99,6 +99,7 @@
   updateSettings(); updateChoices();
 
   function createGame(power=null) {
+    meteorImpact=false;
     const GameType=session?.role==='host'?PongRoomsCore.RoomGame:(!session&&settings.mode==='power'?PongRoomsCore.CpuGame:Game);
     game = new GameType({ difficulty:settings.difficulty, power, onEvent:dispatch });
     particles = []; rings = []; trail = []; banner = ''; bannerTime = 0; domainTime = 0; explosions = []; scoreWaves = []; paddleTrail = [];
@@ -254,7 +255,7 @@
     const first = $('courtOverlay').querySelector('button'); if (first) first.focus({ preventScroll:true });
   }
   function showCards() {
-    const featured = ['fireball','zoltraak','dominion'].includes(settings.drawStyle)?POWERS.find(p=>p.id===settings.drawStyle):null;
+    const featured = ['fireball','zoltraak','dominion','cataclysm'].includes(settings.drawStyle)?POWERS.find(p=>p.id===settings.drawStyle):null;
     const cards = featured ? [featured, ...drawCards().filter(p=>p.id!==featured.id).slice(0,2)] : drawCards();
     overlay('<div class="eyebrow">SUPER POWER / CARD DRAW</div><h2>Choose your power</h2><p>'+(featured ? featured.name+' is featured in this draw.' : 'Pick one of three randomly drawn cards for this match.')+'</p><div class="card-row"></div><button class="back" id="cancelCards">‹ &nbsp; Back to menu</button>');
     cards.forEach((p,i) => {
@@ -292,9 +293,9 @@
       setText('matchLabel',label);
     }
     hide($('skipReplay'),!game.celebration);
-    $('boostButton').disabled=mode!=='playing'||!!game.celebration||!!game.charge||game.playerRespawn>0||game.boostCooldown>0;
+    $('boostButton').disabled=mode!=='playing'||!!game.celebration||!!game.cataclysm||!!game.charge||game.playerRespawn>0||game.boostCooldown>0;
     setText('boostButton',game.boostCooldown>0?'BOOST · '+Math.ceil(game.boostCooldown)+'s':'SHIFT · Boost');
-    $('catchButton').disabled=mode!=='playing'||!!game.celebration||!!game.charge||game.playerRespawn>0||game.catchCooldown>0||game.serve>0||!game.canCatch()||game.player.stun>0||game.opponentEffects?.domain>0;
+    $('catchButton').disabled=mode!=='playing'||!!game.celebration||!!game.cataclysm||!!game.charge||game.playerRespawn>0||game.catchCooldown>0||game.serve>0||!game.canCatch()||game.player.stun>0||game.opponentEffects?.domain>0;
     $('catchButton').title='Catch when the ball is within 72 units of your paddle';
     setText('catchButton',game.catchCooldown>0?'CATCH · '+Math.ceil(game.catchCooldown)+'s':'E · Catch');
     setText('playerScore',game.playerScore);setText('aiScore',game.cpuScore);
@@ -305,7 +306,7 @@
       setText('powerText',game.power.id==='zoltraak'?(chargeHeld||game.charge?'Zoltraak · Charging':name+' · Hold to charge'):
         name+(game.power.id==='limitless'?' · Blocks '+Math.min(game.blocks,5)+'/5':''));
       setText('activatePower',game.power.id==='zoltraak'?(chargeHeld?'RELEASE':'HOLD SPACE'):'SPACE');
-      $('activatePower').disabled = mode !== 'playing' || !!game.celebration || game.playerRespawn>0 || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse','zoltraak'].includes(game.power.id));
+      $('activatePower').disabled = mode !== 'playing' || !!game.celebration || !!game.cataclysm || game.playerRespawn>0 || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse','zoltraak'].includes(game.power.id));
     }
   }
   function burst(x,y,color,count=24) {
@@ -326,7 +327,8 @@
       stasis:'M16 10 L16 38 M32 10 L32 38',
       limitless:'M5 24 Q15 8 24 24 Q33 40 43 24 Q33 8 24 24 Q15 40 5 24 Z',
       zoltraak:'M24 3 L40 12 L40 36 L24 45 L8 36 L8 12 Z M24 10 L35 17 L35 31 L24 38 L13 31 L13 17 Z M24 12 L19 25 L26 25 L23 36 L32 21 L25 21 Z',
-      dominion:'M24 4 L29 17 L43 24 L29 30 L24 44 L18 30 L5 24 L18 17 Z M24 13 L34 24 L24 35 L14 24 Z M24 19 L29 24 L24 29 L19 24 Z'
+      dominion:'M24 4 L29 17 L43 24 L29 30 L24 44 L18 30 L5 24 L18 17 Z M24 13 L34 24 L24 35 L14 24 Z M24 19 L29 24 L24 29 L19 24 Z',
+      cataclysm:'M8 31 L16 21 L26 19 L35 27 L33 37 L24 43 L13 40 Z M18 19 L34 5 L30 16 L42 8 L35 24 M12 17 L23 7 M22 29 L19 35 L26 37 L30 30 Z'
     };
     const path=glyphs[id] || 'M24 6 L39 15 L39 32 L24 42 L9 32 L9 15 Z M24 13 L32 24 L24 35 L16 24 Z';
     return '<svg viewBox="0 0 48 48" focusable="false"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -350,6 +352,7 @@
     }
     if (type === 'domain') { domainTime = 7; announce('DOMAIN EXPANSION'); burst(W/2,H/2,'#ffd27b',90); }
     if (type === 'dominion') { announce('CELESTIAL DOMINION'); burst(W/2,H/2,'#ffd27b',100); }
+    if (type === 'cataclysm') announce('CATACLYSM');
     if (type === 'fireLaunch') { burst(e.x,e.y,'#ff9e44',34); announce('SUPER FIREBALL'); }
     if (type === 'fireImpact') {
       explosions.push({ x:e.x,y:e.y,age:0 }); burst(e.x,e.y,'#ff9e44',65); ring(e.x,e.y,'#ffbc55');
@@ -478,6 +481,10 @@
     fitCanvas(court,ctx,W,H); const c=ctx;
     ArenaFX.arena(c,visualTime,settings.reduced);
     if (!game) return;
+    if(game.cataclysm){
+      if(game.cataclysm.t>=4.15&&!meteorImpact){meteorImpact=true;sound('meteorImpact');}
+      ArenaCataclysm.draw(c,game.cataclysm,{...settings,online:!!session});return;
+    }
     if (game.celebration) { ArenaCinema.goal(c,game.celebration,{...settings,online:!!session}); return; }
     const opponentDomain=game.opponentEffects?.domain||0;
     if (game.effect('domain')||opponentDomain) drawDomain(c,game.effects.domain||opponentDomain);
