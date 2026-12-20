@@ -4,7 +4,7 @@ const {Game,POWERS,drawCards,W,H,R,PAD_W,GOAL_TOP}=require('./core.js');
 const power=id=>POWERS.find(p=>p.id===id);
 const tick=1/120;
 function live(options={}){const g=new Game(options);g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};return g;}
-assert.equal(POWERS.length,15);
+assert.equal(POWERS.length,16);
 for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
 {
   const g=live(),x=g.player.x,y=g.player.y;
@@ -58,5 +58,25 @@ for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
 {
   const g=live();for(let i=0;i<7;i++){g.score(true);g.finishCelebration();}
   assert.equal(g.over,true);
+}
+{
+  const g=live({power:power('zoltraak')});g.effects.stasis=100;
+  const x=g.player.x,y=g.player.y;
+  assert.equal(g.beginCharge(),true);
+  for(let i=0;i<120;i++)g.step(tick,{x:1,y:1});
+  assert.equal(g.player.x,x);assert.equal(g.player.y,y);
+  g.cpu.x=700;g.cpu.y=y;
+  assert.equal(g.endCharge(),true);assert.equal(g.cpuRespawn,15);
+  assert.ok(g.beam.width>18);assert.equal(g.beginCharge(),false);
+  const qx=g.cpu.x;for(let i=0;i<120;i++)g.step(tick);
+  assert.equal(g.cpu.x,qx);assert.ok(g.cpuRespawn>13.9&&g.cpuRespawn<14.1);
+  for(let i=0;i<1700;i++)g.step(tick);
+  assert.equal(g.cpuRespawn,0,'opponent returns after 15 seconds');
+}
+{
+  const g=live({power:power('zoltraak')});
+  g.beginCharge();g.step(.1);assert.equal(g.endCharge(),false,'short taps cancel');
+  g.beginCharge();g.step(.3);g.cpu.x=g.player.x-20;g.cpu.y=g.player.y;
+  g.endCharge();assert.equal(g.cpuRespawn,0,'only opponents in front are affected');
 }
 console.log('Pong arena tests passed');

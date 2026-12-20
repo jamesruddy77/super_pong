@@ -17,7 +17,7 @@
   document.addEventListener('keydown', () => audio.unlock(), { capture:true, once:true });
   let mode = 'lobby', game = null, keys = new Set(), pointer = null, particles = [], rings = [], trail = [];
   let banner = '', bannerTime = 0, domainTime = 0, last = 0, accumulator = 0, visualTime = 0, explosions = [], scoreWaves = [], paddleTrail = [];
-  let session=null;
+  let session=null,chargeHeld=false,scanPattern=null;
   const roomLink=new PongRoomLink.RoomLink({
     status:roomStatus,connected:roomConnected,message:roomMessage,disconnected:roomDisconnected
   });
@@ -31,9 +31,10 @@
   }
   function sound(name) { audio.effect(name); }
   function hide(el, value) { el.classList.toggle('hidden', value); }
+  function setText(id,value){const el=$(id);if(el.textContent!==String(value))el.textContent=value;}
   function setLobby(setup=false) {
     if(session||roomLink.role){session=null;roomLink.close();}
-    mode = 'lobby'; game = null; keys.clear(); pointer = null; accumulator = 0;
+    mode = 'lobby'; game = null; keys.clear(); pointer = null; accumulator = 0;chargeHeld=false;
     particles = []; rings = []; trail = []; domainTime = 0; explosions = []; scoreWaves = []; paddleTrail = [];
     hide($('lobby'),false); hide($('match'),true); hide($('courtOverlay'),true); hide($('skipReplay'),true);
     hide($('mainMenu'),setup); hide($('setupMenu'),!setup);
@@ -131,7 +132,7 @@
   $('backRooms').onclick=()=>setLobby(true);
   function roomConnected(role){
     if(role==='host'){
-      session={role,gameMode:settings.mode,started:false,localReady:false,remoteReady:false,events:[],remoteInput:{},lastInput:0,sendTime:0};
+      session={role,gameMode:settings.mode,started:false,localReady:false,remoteReady:false,events:[],remoteInput:{},remoteSeq:0,lastInput:0,sendTime:0};
       roomLink.send({type:'welcome',mode:session.gameMode});
       openOnlineMatch();
     }
@@ -165,7 +166,7 @@
   }
   function roomMessage(msg){
     if(msg.type==='welcome'&&!session&&roomLink.role==='guest'){
-      session={role:'guest',gameMode:msg.mode==='power'?'power':'normal',started:false,sendTime:0,target:null};
+      session={role:'guest',gameMode:msg.mode==='power'?'power':'normal',started:false,sendTime:0,target:null,prediction:new PongNet.Prediction()};
       openOnlineMatch();return;
     }
     if(!session)return;
@@ -174,24 +175,26 @@
         const p=POWERS.find(p=>p.id===msg.power);
         if(session.gameMode==='power'&&!p)return;
         game.guest.power=p||null;session.remoteReady=true;startOnlineWhenReady();
-      } else if(msg.type==='input'&&session.started){
-        session.remoteInput=cleanInput(msg.input);session.lastInput=performance.now();
-      } else if(msg.type==='action'&&session.started&&mode==='playing'){
-        if(msg.action==='skip')game.finishCelebration();
-        else game.guestAction(msg.action,cleanInput(msg.input));
+      } else if(msg.type==='command'&&session.started&&mode==='playing'&&Number.isSafeInteger(msg.seq)&&msg.seq>session.remoteSeq){
+        session.remoteSeq=msg.seq;session.remoteInput=cleanInput(msg.input);session.lastInput=performance.now();
+        if(msg.kind==='skip')game.finishCelebration();
+        else if(msg.kind)game.guestAction(msg.kind,session.remoteInput);
       }
     } else if(msg.type==='start'){
       session.started=true;mode='playing';hide($('courtOverlay'),true);
     } else if(msg.type==='snapshot'&&session.started){
-      const view=PongRoomsCore.viewSnapshot(msg.state,true);
-      const old={player:game.player,cpu:game.cpu,ball:game.ball};
+      const view=PongRoomsCore.viewSnapshot(PongNet.unpack(msg.state),true);
+      const old={cpu:game.cpu,ball:game.ball};
       PongRoomsCore.applySnapshot(game,view);
-      session.target={player:{...game.player},cpu:{...game.cpu},ball:{...game.ball}};
-      for(const k of ['player','cpu','ball']){
+      session.prediction.reconcile(view,msg.ack||0);
+      session.target={cpu:{...game.cpu},ball:{...game.ball},at:performance.now(),
+        ballStopped:!!(view.celebration||view.serve>0||view.held||view.effects.stasis||view.opponentEffects?.stasis)};
+      for(const k of ['cpu','ball']){
         if(old[k]&&Math.hypot(old[k].x-game[k].x,old[k].y-game[k].y)<120){
           game[k].x=old[k].x;game[k].y=old[k].y;
         }
       }
+      const pos=session.prediction.position(0);if(pos)Object.assign(game.player,pos);
       for(const ev of (msg.events||[])){
         const e={...PongRoomsCore.flipEvent(ev.e),side:1-(ev.e.side||0)};
         handleEvent(ev.type,e);
@@ -213,21 +216,34 @@
   function action(kind){
     if(mode!=='playing'||!game)return;
     if(session?.role==='guest'){
-      roomLink.send({type:'action',action:kind,input:movement()});return;
+      const cmd=session.prediction.command(movement(),kind);
+      roomLink.send({type:'command',...cmd});return;
     }
     if(kind==='boost')game.startBoost(movement());
     if(kind==='catch')game.catchBall();
     if(kind==='power')game.activate();
     if(kind==='skip'){game.finishCelebration();updateHud();}
+    if(kind==='chargeStart')game.beginCharge();
+    if(kind==='chargeEnd')game.endCharge();
+    if(kind==='chargeCancel')game.cancelCharge();
+  }
+  function startHold(){
+    if(mode!=='playing'||game?.power?.id!=='zoltraak'||chargeHeld||game.cooldown>0||
+      game.serve>0||game.playerRespawn>0||game.player.stun>0||game.opponentEffects?.domain)return;
+    chargeHeld=true;action('chargeStart');
+  }
+  function endHold(cancel=false){
+    if(!chargeHeld)return;
+    chargeHeld=false;action(cancel?'chargeCancel':'chargeEnd');
   }
   function overlay(content) {
     $('courtOverlay').innerHTML = content; hide($('courtOverlay'),false);
     const first = $('courtOverlay').querySelector('button'); if (first) first.focus({ preventScroll:true });
   }
   function showCards() {
-    const featured = settings.drawStyle === 'fireball';
-    const cards = featured ? [POWERS.find(p=>p.id==='fireball'), ...drawCards().filter(p=>p.id!=='fireball').slice(0,2)] : drawCards();
-    overlay('<div class="eyebrow">SUPER POWER / CARD DRAW</div><h2>Choose your power</h2><p>'+(featured ? 'Super Fireball is featured in this draw.' : 'Pick one of three randomly drawn cards for this match.')+'</p><div class="card-row"></div><button class="back" id="cancelCards">‹ &nbsp; Back to menu</button>');
+    const featured = ['fireball','zoltraak'].includes(settings.drawStyle)?POWERS.find(p=>p.id===settings.drawStyle):null;
+    const cards = featured ? [featured, ...drawCards().filter(p=>p.id!==featured.id).slice(0,2)] : drawCards();
+    overlay('<div class="eyebrow">SUPER POWER / CARD DRAW</div><h2>Choose your power</h2><p>'+(featured ? featured.name+' is featured in this draw.' : 'Pick one of three randomly drawn cards for this match.')+'</p><div class="card-row"></div><button class="back" id="cancelCards">‹ &nbsp; Back to menu</button>');
     cards.forEach((p,i) => {
       const b = document.createElement('button'); b.className = 'power-card'; b.dataset.power = p.id; b.style.setProperty('--rarity',TIERS[p.tier].color);
       b.innerHTML = '<span class="card-art" aria-hidden="true">'+cardArt(p.id)+'</span><span class="rarity">'+TIERS[p.tier].label.toUpperCase()+'</span><strong>'+p.name+'</strong><small>'+p.desc+'</small><span class="card-key">KEY '+(i+1)+' / SELECT</span>';
@@ -253,23 +269,30 @@
   }
   function resume() { mode = 'playing'; hide($('courtOverlay'),true); accumulator = 0; sound('select'); updateHud(); }
   $('pauseButton').onclick = pause;
-  $('activatePower').onclick = () => action('power');
+  $('activatePower').onclick = () => {if(game?.power?.id!=='zoltraak')action('power');};
   function announce(text) { banner = text; bannerTime = 1.3; }
   function updateHud() {
     if (!game) return;
+    if(session?.started){
+      const label='Online / '+(session.gameMode==='power'?'Super Power':'Normal')+' · '+
+        (roomLink.direct?'Direct':'Relay')+(roomLink.rtt?' · '+Math.round(roomLink.rtt)+' ms':'');
+      setText('matchLabel',label);
+    }
     hide($('skipReplay'),!game.celebration);
-    $('boostButton').disabled=mode!=='playing'||!!game.celebration||game.boostCooldown>0;
-    $('boostButton').textContent=game.boostCooldown>0?'BOOST · '+Math.ceil(game.boostCooldown)+'s':'SHIFT · Boost';
-    $('catchButton').disabled=mode!=='playing'||!!game.celebration||game.catchCooldown>0||game.serve>0||!game.canCatch()||game.player.stun>0||game.opponentEffects?.domain>0;
+    $('boostButton').disabled=mode!=='playing'||!!game.celebration||!!game.charge||game.playerRespawn>0||game.boostCooldown>0;
+    setText('boostButton',game.boostCooldown>0?'BOOST · '+Math.ceil(game.boostCooldown)+'s':'SHIFT · Boost');
+    $('catchButton').disabled=mode!=='playing'||!!game.celebration||!!game.charge||game.playerRespawn>0||game.catchCooldown>0||game.serve>0||!game.canCatch()||game.player.stun>0||game.opponentEffects?.domain>0;
     $('catchButton').title='Catch when the ball is within 72 units of your paddle';
-    $('catchButton').textContent=game.catchCooldown>0?'CATCH · '+Math.ceil(game.catchCooldown)+'s':'E · Catch';
-    $('playerScore').textContent = game.playerScore; $('aiScore').textContent = game.cpuScore;
-    $('roundLabel').textContent = 'RALLY '+String(game.rally).padStart(2,'0');
+    setText('catchButton',game.catchCooldown>0?'CATCH · '+Math.ceil(game.catchCooldown)+'s':'E · Catch');
+    setText('playerScore',game.playerScore);setText('aiScore',game.cpuScore);
+    setText('roundLabel','RALLY '+String(game.rally).padStart(2,'0'));
     if (game.power) {
       const waiting = game.serve > 0 && ['fireball','pulse'].includes(game.power.id);
       const name = game.domainReady ? 'Domain Expansion · Ready' : game.power.name + (game.cooldown > 0 ? ' · '+Math.ceil(game.cooldown)+'s' : waiting ? ' · Serving' : ' · Ready');
-      $('powerText').textContent = name + (game.power.id === 'limitless' ? ' · Blocks '+Math.min(game.blocks,5)+'/5' : '');
-      $('activatePower').disabled = mode !== 'playing' || !!game.celebration || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse'].includes(game.power.id));
+      setText('powerText',game.power.id==='zoltraak'?(chargeHeld||game.charge?'Zoltraak · Charging':name+' · Hold to charge'):
+        name+(game.power.id==='limitless'?' · Blocks '+Math.min(game.blocks,5)+'/5':''));
+      setText('activatePower',game.power.id==='zoltraak'?(chargeHeld?'RELEASE':'HOLD SPACE'):'SPACE');
+      $('activatePower').disabled = mode !== 'playing' || !!game.celebration || game.playerRespawn>0 || (game.cooldown > 0 && !game.domainReady) || (game.serve > 0 && ['fireball','pulse','zoltraak'].includes(game.power.id));
     }
   }
   function burst(x,y,color,count=24) {
@@ -288,7 +311,8 @@
       wide:'M9 24 L39 24 M15 16 L8 24 L15 32 M33 16 L40 24 L33 32',
       shield:'M24 7 L39 13 L37 29 Q33 37 24 42 Q15 37 11 29 L9 13 Z',
       stasis:'M16 10 L16 38 M32 10 L32 38',
-      limitless:'M5 24 Q15 8 24 24 Q33 40 43 24 Q33 8 24 24 Q15 40 5 24 Z'
+      limitless:'M5 24 Q15 8 24 24 Q33 40 43 24 Q33 8 24 24 Q15 40 5 24 Z',
+      zoltraak:'M24 3 L40 12 L40 36 L24 45 L8 36 L8 12 Z M24 10 L35 17 L35 31 L24 38 L13 31 L13 17 Z M24 12 L19 25 L26 25 L23 36 L32 21 L25 21 Z'
     };
     const path=glyphs[id] || 'M24 6 L39 15 L39 32 L24 42 L9 32 L9 15 Z M24 13 L32 24 L24 35 L16 24 Z';
     return '<svg viewBox="0 0 48 48" focusable="false"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -316,6 +340,12 @@
       explosions.push({ x:e.x,y:e.y,age:0 }); burst(e.x,e.y,'#ff9e44',65); ring(e.x,e.y,'#ffbc55');
       if (e.hit) announce('DIRECT HIT');
     }
+    if(type==='beam') {announce(e.side===1?'OPPONENT · ZOLTRAAK':'ZOLTRAAK');burst(e.x,e.y,'#d9b4ff',32);}
+    if(type==='dissolve') {
+      burst(e.x,e.y,'#dfbaff',100);ring(e.x,e.y,'#e3ccff');
+      announce(e.player?'DISPERSED · 15s':'OPPONENT DISPERSED · 15s');
+    }
+    if(type==='respawn'){burst(e.x,e.y,'#c9a5ff',40);ring(e.x,e.y,'#c9a5ff');}
     if (type === 'block' && game.domainReady) announce('DOMAIN READY · PRESS SPACE');
     if (type === 'boost') { burst(e.x,e.y,e.side===1?'#fa70b8':settings.color,25); announce(e.side===1?'OPPONENT BOOST':'BOOST'); }
     if (type === 'stun') { burst(e.x,e.y,'#ffd27b',45); ring(e.x,e.y,'#ffd27b'); announce(e.player?'PLAYER STUNNED':session?'OPPONENT STUNNED':'CPU STUNNED'); }
@@ -356,10 +386,26 @@
     if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();if(!e.repeat)action('boost');}
     if(k==='e'){e.preventDefault();if(!e.repeat)action('catch');}
     if(e.key==='Enter'&&game.celebration){e.preventDefault();action('skip');}
-    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) action('power'); }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if(!e.repeat){if(game.power?.id==='zoltraak')startHold();else action('power');}
+    }
+    if(e.key==='Enter'&&e.target===$('activatePower')&&game.power?.id==='zoltraak'){
+      e.preventDefault();if(!e.repeat)startHold();
+    }
   });
-  window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur', () => { keys.clear(); pointer = null; });
+  window.addEventListener('keyup', e => {
+    keys.delete(e.key.toLowerCase());
+    if(e.code==='Space'||(e.key==='Enter'&&e.target===$('activatePower')))endHold();
+  });
+  const powerButton=$('activatePower');
+  powerButton.addEventListener('pointerdown',e=>{
+    if(game?.power?.id!=='zoltraak')return;
+    e.preventDefault();powerButton.setPointerCapture(e.pointerId);startHold();
+  });
+  powerButton.addEventListener('pointerup',()=>{if(game?.power?.id==='zoltraak')endHold();});
+  powerButton.addEventListener('pointercancel',()=>endHold(true));
+  window.addEventListener('blur', () => { keys.clear(); pointer = null;endHold(true); });
   document.addEventListener('visibilitychange', () => { audio.update(); if (document.hidden && mode === 'playing'&&!session) pause(); });
   function pointerMove(e) {
     if (mode !== 'playing') return;
@@ -434,8 +480,8 @@
       for (let y=GOAL_TOP;y<H-GOAL_TOP;y+=25) line(c,x,y,x+10,y+12,settings.color+'77',1);
     }
     const p=game.player,q=game.cpu;
-    if (game.effect('echo')) paddle(c,p.x-PAD_W/2,H-p.y,BASE_H,settings.color+'99','classic');
-    if (settings.particles && !settings.reduced) {
+    if (game.effect('echo')&&!game.playerRespawn) paddle(c,p.x-PAD_W/2,H-p.y,BASE_H,settings.color+'99','classic');
+    if (settings.particles && !settings.reduced&&!game.playerRespawn) {
       c.save();
       paddleTrail.forEach((pos,i)=>{
         c.globalAlpha=(i+1)/paddleTrail.length*.13;
@@ -443,7 +489,7 @@
       });
       c.restore();
     }
-    if(game.boostLeft>0) {
+    if(game.boostLeft>0&&!game.playerRespawn) {
       c.save();c.globalCompositeOperation='lighter';
       for(let i=1;i<=7;i++){
         c.globalAlpha=(1-i/8)*.45;
@@ -451,11 +497,13 @@
       }
       c.restore();
     }
-    paddle(c,p.x-PAD_W/2,p.y,game.paddleHeight,settings.color,settings.style);
-    paddle(c,q.x-PAD_W/2,q.y,game.opponentHeight||BASE_H,'#fa70b8','neon');
-    if(game.effect('domain')) ArenaCinema.domain(c,q,game.opponentHeight||BASE_H,game.effects.domain,settings.reduced);
-    if(opponentDomain) ArenaCinema.domain(c,p,game.paddleHeight,opponentDomain,settings.reduced);
-    if(q.stun>0) {
+    if(!game.playerRespawn)paddle(c,p.x-PAD_W/2,p.y,game.paddleHeight,settings.color,settings.style);
+    else ArenaMagic.absent(c,PAD_X+PAD_W/2,H/2,game.playerRespawn,settings.color,visualTime,settings.reduced);
+    if(!game.cpuRespawn)paddle(c,q.x-PAD_W/2,q.y,game.opponentHeight||BASE_H,'#fa70b8','neon');
+    else ArenaMagic.absent(c,W-PAD_X-PAD_W/2,H/2,game.cpuRespawn,'#fa70b8',visualTime,settings.reduced);
+    if(game.effect('domain')&&!game.cpuRespawn) ArenaCinema.domain(c,q,game.opponentHeight||BASE_H,game.effects.domain,settings.reduced);
+    if(opponentDomain&&!game.playerRespawn) ArenaCinema.domain(c,p,game.paddleHeight,opponentDomain,settings.reduced);
+    if(q.stun>0&&!game.cpuRespawn) {
       c.save();c.fillStyle='#ffd27b';c.font='bold 17px Consolas, monospace';c.textAlign='center';
       for(let i=0;i<3;i++) {
         const a=visualTime*5+i*Math.PI*2/3;
@@ -468,6 +516,10 @@
       c.strokeRect(q.x-PAD_W/2-4,q.y-BASE_H/2-4,PAD_W+8,BASE_H+8); c.restore();
     }
     const b=game.ball;
+    if(!game.playerRespawn)ArenaMagic.charge(c,p,game.charge,visualTime,settings.reduced);
+    if(!game.cpuRespawn)ArenaMagic.charge(c,q,game.opponentCharge,visualTime,settings.reduced);
+    ArenaMagic.beam(c,game.beam,visualTime,settings.reduced,W);
+    ArenaMagic.beam(c,game.opponentBeam,visualTime,settings.reduced,W);
     if (settings.trail && !settings.reduced && game.serve <= 0) {
       trail.forEach((p,i) => {
         const a=(i+1)/trail.length; circle(c,p.x,p.y,R*a*.8,'rgba(158,244,255,'+(a*.33)+')');
@@ -501,7 +553,12 @@
       rounded(c,(W-width)/2,30,width,36,8,'#101a2cdd'); c.fillStyle='#dbf7ff'; c.fillText(text,W/2,48);
       c.textBaseline='alphabetic';
     }
-    for (let y=0;y<H;y+=4) line(c,0,y,W,y,'#00000012');
+    if(!scanPattern){
+      const tile=document.createElement('canvas');tile.width=1;tile.height=4;
+      const t=tile.getContext('2d');t.fillStyle='#00000012';t.fillRect(0,0,1,1);
+      scanPattern=c.createPattern(tile,'repeat');
+    }
+    c.fillStyle=scanPattern;c.fillRect(0,0,W,H);
   }
   function updateEffects(dt) {
     particles.forEach(p => { p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.pow(.12,dt); p.vy*=Math.pow(.12,dt); p.life-=dt; });
@@ -517,15 +574,29 @@
     else if (game) {
       if (mode === 'playing') {
         if(session?.role==='guest'){
+          const input=movement();
+          session.prediction.record(dt,input);
+          const pos=session.prediction.position(dt);
+          if(pos)Object.assign(game.player,pos);
+          if(session.prediction.game)game.charge=session.prediction.game.charge;
           if(session.target){
-            const a=1-Math.exp(-28*dt);
-            for(const k of ['player','cpu','ball']){
-              game[k].x+=(session.target[k].x-game[k].x)*a;
-              game[k].y+=(session.target[k].y-game[k].y)*a;
+            const t=session.target,age=Math.min(.09,Math.max(0,(now-t.at)/1000)+Math.min(.07,roomLink.rtt/2000));
+            for(const k of ['cpu','ball']){
+              const p=t[k],h=k==='ball'&&t.ballStopped?0:age;
+              let x=p.x+(p.vx||0)*h,y=p.y+(p.vy||0)*h;
+              if(k==='ball'){
+                const span=H-2*R,raw=((y-R)%(2*span)+2*span)%(2*span);
+                y=R+(raw>span?2*span-raw:raw);x=clamp(x,R,W-R);
+              }else{x=clamp(x,PAD_W/2+2,W-PAD_W/2-2);y=clamp(y,BASE_H/2+2,H-BASE_H/2-2);}
+              const a=1-Math.exp(-(k==='ball'?42:30)*dt);
+              game[k].x+=(x-game[k].x)*a;game[k].y+=(y-game[k].y)*a;
             }
           }
           updateEffects(dt);session.sendTime+=dt;
-          if(session.sendTime>=1/20){session.sendTime=0;roomLink.send({type:'input',input:movement()});}
+          if(session.sendTime>=1/30){
+            session.sendTime%=1/30;
+            roomLink.send({type:'command',...session.prediction.command(input)});
+          }
         } else {
           accumulator+=dt;
           const tick=1/120;
@@ -544,9 +615,11 @@
       }
       if(session?.role==='host'&&session.started&&(mode==='playing'||session.events.length)){
         session.sendTime+=dt;
-        if(session.sendTime>=1/15||session.events.length||mode==='over'){
-          session.sendTime=0;
-          roomLink.send({type:'snapshot',state:game.snapshot(),events:session.events.splice(0)});
+        if(session.sendTime>=1/30||session.events.length||mode==='over'){
+          const events=session.events.slice();
+          if(roomLink.send({type:'snapshot',state:PongNet.pack(game.snapshot()),ack:session.remoteSeq,events},{volatile:!events.length})){
+            session.events.splice(0);session.sendTime%=1/30;
+          }
         }
       }
       drawCourt();

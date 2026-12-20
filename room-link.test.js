@@ -4,6 +4,7 @@ const {EventEmitter}=require('node:events');
 const {RoomLink}=require('./room-link.js');
 const {RoomGame,viewSnapshot,applySnapshot}=require('./room-core.js');
 const {Game,W,H}=require('./core.js');
+const {pack,unpack}=require('./netcode.js');
 const live=process.argv.includes('--live');
 class TestBroker {
   constructor(){this.clients=new Set();}
@@ -20,6 +21,35 @@ class TestBroker {
     c.topics=topics;this.clients.add(c);
     queueMicrotask(()=>{c.connected=true;c.emit('connect');});return c;
   }
+}
+class FakeChannel extends EventEmitter {
+  constructor(){super();this.open=false;this.dataChannel={bufferedAmount:0};}
+  send(data){
+    if(!this.open)throw Error('closed');
+    queueMicrotask(()=>{if(this.other.open)this.other.emit('data',data);});
+  }
+  start(){this.open=true;this.emit('open');}
+  close(){
+    if(!this.open)return;
+    this.open=false;this.emit('close');
+    if(this.other?.open){
+      this.other.open=false;this.other.emit('close');
+    }
+  }
+}
+class FakePeer extends EventEmitter {
+  static peers=new Map();
+  constructor(){
+    super();this.id='peer'+(FakePeer.peers.size+1);FakePeer.peers.set(this.id,this);
+    queueMicrotask(()=>this.emit('open',this.id));
+  }
+  connect(id){
+    const peer=FakePeer.peers.get(id),a=new FakeChannel(),b=new FakeChannel();
+    a.other=b;b.other=a;
+    queueMicrotask(()=>{peer.emit('connection',b);a.start();b.start();});
+    return a;
+  }
+  destroy(){}
 }
 async function waitFor(test,label,timeout=20000){
   const end=Date.now()+timeout;
@@ -40,6 +70,7 @@ async function main(){
     factory=(url,options)=>mqtt.connect(url,options);
   }else{
     const broker=new TestBroker();factory=()=>broker.connect();
+    globalThis.Peer=FakePeer;
   }
   let code,hostReady=false,guestReady=false,hostMessage,guestMessage,error,guestLeft=false;
   const make=callbacks=>new RoomLink({clientFactory:factory,reserveDelay:live?1200:20,...callbacks});
@@ -55,20 +86,28 @@ async function main(){
     host.create();await waitFor(()=>code||error,'create');if(error)throw Error(error);
     assert.match(code,/^\d{4}$/);
     guest.join(code);await waitFor(()=>hostReady&&guestReady||error,'join');if(error)throw Error(error);
+    if(!live){
+      await waitFor(()=>host.direct&&guest.direct,'direct connection');
+      guest.send({type:'direct'});await waitFor(()=>hostMessage?.type==='direct','direct message');
+      hostMessage=null;
+      host.send({type:'fallback'});host.stopDirect();
+      await waitFor(()=>guestMessage?.type==='fallback','relay fallback');
+      guestMessage=null;
+    }
     host.send({type:'test',value:1});guest.send({type:'test',value:2});
     await waitFor(()=>hostMessage&&guestMessage,'messages');
     assert.equal(hostMessage.value,2);assert.equal(guestMessage.value,1);
     const game=new RoomGame(),view=new Game();
     game.serve=0;game.ball={x:W/2,y:H/2,vx:300,vy:0};game.playerScore=2;
     hostMessage=null;guestMessage=null;
-    host.send({type:'snapshot',state:game.snapshot()});
+    host.send({type:'snapshot',state:pack(game.snapshot()),ack:4});
     guest.send({type:'input',input:{x:1,y:0}});
     await waitFor(()=>hostMessage&&guestMessage,'game state');
-    applySnapshot(view,viewSnapshot(guestMessage.state));
+    applySnapshot(view,viewSnapshot(unpack(guestMessage.state)));
     assert.equal(view.cpuScore,2);assert.equal(view.ball.vx,-300);
     assert.equal(hostMessage.input.x,1);
     host.close();await waitFor(()=>guestLeft,'leave');
     console.log(live?'Live relay room test passed':'Relay room tests passed');
-  }finally{host.close();guest.close();}
+  }finally{host.close();guest.close();if(!live)delete globalThis.Peer;}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

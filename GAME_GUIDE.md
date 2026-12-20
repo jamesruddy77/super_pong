@@ -21,7 +21,7 @@ Catch pulls the ball to your paddle for 0.5 seconds when the ball is within 72 c
 
 Choose **Play → Online room → Create room** to get a four-digit code. Share it with your friend, who selects **Join** and enters the code under Online room. The host's Normal or Super Power selection determines the match mode. In Super Power, each player chooses a card.
 
-Rooms use EMQX’s public MQTT broker to relay game updates. Messages are public, so do not put personal information in them. The broker is intended for testing and may be unavailable. Keep the host tab open while playing. Leaving the room ends the match for both players.
+Rooms try a direct PeerJS connection for lower latency and fall back to EMQX’s public MQTT broker. Connection services may receive network addresses. Relay messages are public, so do not put personal information in them. Public services may be unavailable. The match label shows Direct or Relay and the measured round-trip time. Keep the host tab open while playing. Leaving the room ends the match for both players.
 
 ## Court and goals
 
@@ -31,6 +31,8 @@ Both paddles can move anywhere on the court. Only the illuminated centre opening
 
 Choose **Super Power** at setup to draw three cards. Normal, Rare, Epic and Legendary cards have different draw weights. **Feature Fireball** guarantees the Epic Super Fireball card appears.
 
+**Zoltraak** is legendary. Choose **Feature Zoltraak** to guarantee its card appears. Hold Space or the power button to grow the magic circle while standing still. Release after at least 0.18 seconds to cast a forward beam. Longer charges widen it up to 2.5 seconds. An opponent hit by the beam cannot return for 15 seconds. The power has a 25-second cooldown.
+
 With **Limitless**, block five goals using the barrier to unlock **Domain Expansion**. Activate it with Space to freeze the CPU for seven seconds. The frozen paddle displays holographic equations.
 
 ## Options
@@ -39,4 +41,4 @@ Settings control music, sound effects, particles, reduced motion and volume. Cus
 
 ## Development
 
-The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js**, **node room-core.test.js** and **node room-link.test.js** to check the physics and room flow. Add **--live** to the room-link test to test the public relay. MQTT.js is included under its MIT license in MQTT-LICENSE.md.
+The game uses HTML, CSS, Canvas and JavaScript. Run **node core.test.js**, **node room-core.test.js**, **node netcode.test.js** and **node room-link.test.js** to check the physics and room flow. Add **--live** to the room-link test to test the public relay. MQTT.js and PeerJS are included under their MIT licenses in MQTT-LICENSE.md and PEERJS-LICENSE.txt.

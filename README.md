@@ -14,11 +14,15 @@ Move with **W A S D**, boost with **Shift**, and catch the ball with **E**. The 
 
 Open **Play → Online room → Create room** and share the four-digit code with your friend. Your friend opens **Play → Online room**, enters the code and selects **Join**. In Super Power mode, both players choose a card before the match starts.
 
-Rooms relay game updates through EMQX’s public MQTT broker, so a direct browser connection is unnecessary. Game messages on this shared service are public. Keep the host tab open during the match. The public broker is intended for testing and can be unavailable.
+Rooms try a direct PeerJS connection for lower latency and automatically fall back to EMQX’s public MQTT relay. The match label shows the active connection and round-trip time. Connection services may receive network addresses. Relay messages are public. Keep the host tab open during the match. Public services can be unavailable.
 
 Catch works only when the ball is within 72 court units of the edge of your paddle.
 
 ## Try Super Fireball
 
 Choose **Play → Super Power → Feature Fireball**, start the match, and select the Fireball card. Press **Space** during a rally to launch it.
+
+## Try Zoltraak
+
+Choose **Play → Super Power → Feature Zoltraak** and select its legendary card. Hold **Space** or hold the power button to charge. Release to cast. Charging prevents movement and grows the beam up to its maximum width after 2.5 seconds. A hit disperses the opponent for 15 seconds.
 

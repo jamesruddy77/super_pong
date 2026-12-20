@@ -1,7 +1,7 @@
 (function(root) {
   'use strict';
   const BROKER='wss://broker.emqx.io:8084/mqtt';
-  const BASE='super-pong-arcade/v2/';
+  const BASE='super-pong-arcade/v3/';
   const lobby=code=>BASE+'lobby/'+code;
   const channel=(room,side)=>BASE+'game/'+room+'/'+side;
   function randomId(){
@@ -16,6 +16,8 @@
       Object.assign(this,{status,connected,message,disconnected,clientFactory,reserveDelay});
       this.client=null;this.role=null;this.code=null;this.open=false;
       this.generation=0;this.timers=new Set();this.heartbeat=null;
+      this.rtt=0;this.rtc=null;this.dc=null;this.direct=false;
+      this.pendingFrames=new Map();this.inbound=new Map();this.nextFrame=1;this.expectFrame=1;this.ackTimer=null;
     }
     later(fn,ms){
       const t=setTimeout(()=>{this.timers.delete(t);fn();},ms);
@@ -28,9 +30,12 @@
       this.timers.clear();clearInterval(this.heartbeat);this.heartbeat=null;
       const c=this.client;
       if(c&&this.open)this.publish(channel(this.roomId,this.role==='host'?'guest':'host'),{t:'bye'});
+      this.stopDirect(false);
       this.client=null;this.open=false;this.role=null;this.code=null;
       this.roomId=null;this.peerId=null;this.pending=null;this.reserving=false;
       this.reserveVersion=0;this.joinTimer=null;this.pendingTimer=null;
+      this.rtt=0;
+      this.pendingFrames.clear();this.inbound.clear();this.nextFrame=1;this.expectFrame=1;this.ackTimer=null;
       if(c)c.end(false);
     }
     fail(text){
@@ -104,12 +109,84 @@
     }
     establish(){
       this.open=true;this.lastSeen=Date.now();this.cancel(this.joinTimer);this.cancel(this.pendingTimer);
+      const ping=()=>this.wire({t:'ping',at:Date.now()});
       this.heartbeat=setInterval(()=>{
         if(Date.now()-this.lastSeen>30000){this.fail('The other player stopped responding. Create or join a new room.');return;}
-        this.publish(channel(this.roomId,this.role==='host'?'guest':'host'),{t:'ping'});
-      },4000);
+        for(const item of this.pendingFrames.values())if(Date.now()-item.at>2000){
+          this.relay(item.frame);item.at=Date.now();
+        }
+        ping();
+      },2000);
+      ping();
       this.status('Connected to room '+this.code,'connected');
       this.connected(this.role);
+      this.startDirect();
+    }
+    peerChannel(){return channel(this.roomId,this.role==='host'?'guest':'host');}
+    relay(packet){return this.publish(this.peerChannel(),packet);}
+    wire(packet){
+      if(this.direct&&this.dc?.open){
+        try{this.dc.send(JSON.stringify({...packet,from:this.id}));return true;}catch(_){this.stopDirect();}
+      }
+      return this.relay(packet);
+    }
+    stopDirect(resend=true){
+      const pc=this.rtc,dc=this.dc;this.rtc=null;this.dc=null;this.direct=false;
+      this.cancel(this.directTimer);this.directTimer=null;
+      this.rtcLocalId=null;this.rtcRemoteId=null;
+      if(dc)try{dc.close();}catch(_){}
+      if(pc)try{pc.destroy();}catch(_){}
+      if(resend&&this.open)for(const item of this.pendingFrames.values()){
+        this.relay(item.frame);item.at=Date.now();
+      }
+    }
+    bindDirect(dc){
+      this.dc=dc;
+      dc.on('open',()=>{
+        if(this.dc!==dc)return;
+        this.cancel(this.directTimer);this.direct=true;this.wire({t:'ping',at:Date.now()});
+      });
+      dc.on('data',data=>{
+        if(this.dc!==dc||typeof data!=='string')return;
+        let m;try{m=JSON.parse(data);}catch(_){return;}
+        this.receive(channel(this.roomId,this.role),m);
+      });
+      const lost=()=>{if(this.dc===dc)this.stopDirect();};
+      dc.on('close',lost);dc.on('error',lost);
+    }
+    startDirect(){
+      if(typeof root.Peer!=='function')return;
+      try{
+        const pc=new root.Peer();this.rtc=pc;
+        this.directTimer=this.later(()=>{if(this.rtc===pc&&!this.direct)this.stopDirect();},12000);
+        pc.on('open',id=>{
+          if(this.rtc!==pc)return;
+          this.rtcLocalId=id;this.relay({t:'peerId',id});this.tryDirect();
+        });
+        pc.on('connection',dc=>{
+          if(this.rtc!==pc||this.role!=='guest'||this.dc){dc.close();return;}
+          this.bindDirect(dc);
+        });
+        const lost=()=>{if(this.rtc===pc&&!this.direct)this.stopDirect();};
+        pc.on('error',lost);pc.on('disconnected',lost);
+      }catch(_){this.stopDirect();}
+    }
+    tryDirect(){
+      if(this.role!=='host'||!this.rtc||!this.rtcLocalId||!this.rtcRemoteId||this.dc)return;
+      try{
+        this.bindDirect(this.rtc.connect(this.rtcRemoteId,{reliable:true,serialization:'json'}));
+      }catch(_){this.stopDirect();}
+    }
+    acceptFrame(m){
+      if(!Number.isSafeInteger(m.n)||m.n<1||!m.data||typeof m.data!=='object')return;
+      if(m.n>=this.expectFrame&&m.n<this.expectFrame+1024)this.inbound.set(m.n,m.data);
+      while(this.inbound.has(this.expectFrame)){
+        const data=this.inbound.get(this.expectFrame);this.inbound.delete(this.expectFrame++);
+        this.message(data);
+      }
+      if(!this.ackTimer)this.ackTimer=this.later(()=>{
+        this.ackTimer=null;this.wire({t:'ack',n:this.expectFrame-1});
+      },40);
     }
     receive(topic,m){
       if(!m||typeof m!=='object'||typeof m.from!=='string'||m.from===this.id)return;
@@ -151,11 +228,30 @@
       if(!this.open||m.from!==this.peerId)return;
       this.lastSeen=Date.now();
       if(m.t==='bye'){this.fail('The other player left the room.');return;}
+      if(m.t==='peerId'&&typeof m.id==='string'){
+        this.rtcRemoteId=m.id;this.tryDirect();return;
+      }
+      if(m.t==='frame'){this.acceptFrame(m);return;}
+      if(m.t==='ack'&&Number.isSafeInteger(m.n)){
+        for(const n of this.pendingFrames.keys())if(n<=m.n)this.pendingFrames.delete(n);
+        return;
+      }
+      if(m.t==='ping'&&Number.isFinite(m.at)){
+        this.wire({t:'pong',at:m.at});return;
+      }
+      if(m.t==='pong'&&Number.isFinite(m.at)){
+        const sample=Date.now()-m.at;
+        if(sample>0&&sample<30000)this.rtt=this.rtt?this.rtt*.75+sample*.25:sample;
+        return;
+      }
       if(m.t==='data'&&m.data&&typeof m.data==='object')this.message(m.data);
     }
-    send(data){
+    send(data,{volatile=false}={}){
       if(!this.open)return false;
-      return this.publish(channel(this.roomId,this.role==='host'?'guest':'host'),{t:'data',data});
+      if(volatile&&(this.direct?(this.dc?.dataChannel?.bufferedAmount||0):(this.client?.stream?.socket?.bufferedAmount||0))>8192)return false;
+      const frame={t:'frame',n:this.nextFrame++,data};
+      this.pendingFrames.set(frame.n,{frame,at:Date.now()});
+      return this.wire(frame);
     }
   }
   const api={RoomLink,BROKER};

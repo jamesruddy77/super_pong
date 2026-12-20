@@ -20,7 +20,8 @@
     {id:'mirage',name:'Mirage',tier:'epic',desc:'Disrupt the CPU’s tracking for 9 seconds.',cooldown:20},
     {id:'fireball',name:'Super Fireball',tier:'epic',desc:'Launch a blazing orb at the CPU. A hit briefly slows it.',cooldown:14},
     {id:'limitless',name:'Limitless',tier:'legendary',desc:'Guard your goal for 10 seconds. Block 5 times to unlock Domain Expansion.',cooldown:16},
-    {id:'singularity',name:'Singularity',tier:'legendary',desc:'Slow the ball and expand your paddle for 10 seconds.',cooldown:22}
+    {id:'singularity',name:'Singularity',tier:'legendary',desc:'Slow the ball and expand your paddle for 10 seconds.',cooldown:22},
+    {id:'zoltraak',name:'Zoltraak',tier:'legendary',desc:'Hold Space to charge a magic circle. Release to cast a beam and remove the opponent for 15 seconds.',cooldown:25}
   ];
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function unit(x,y,fx=1,fy=0) { const n=Math.hypot(x,y);return n>1e-8?{x:x/n,y:y/n}:{x:fx,y:fy}; }
@@ -52,6 +53,7 @@
       this.blocks=0;this.domainReady=false;this.over=false;this.fireballs=[];this.celebration=null;
       this.boostLeft=0;this.boostCooldown=0;this.boostVector={x:1,y:0};this.boostHit=false;
       this.held=0;this.catchCooldown=0;this.holdDir=1;
+      this.charge=null;this.beam=null;this.playerRespawn=0;this.cpuRespawn=0;
       this.ball={x:W/2,y:H/2,vx:0,vy:0};this.serve=1;this.serveDir=1;
     }
     effect(n){return (this.effects[n]||0)>0;}
@@ -62,13 +64,13 @@
       if(y!==p.y){p.y=y;if(p.stun>0)p.vy*=-.6;}
     }
     startBoost(input={}) {
-      if(this.over||this.celebration||this.player.stun>0||this.boostCooldown>0)return false;
+      if(this.over||this.celebration||this.charge||this.playerRespawn>0||this.player.stun>0||this.boostCooldown>0)return false;
       const v=input.target?unit(input.target.x-this.player.x,input.target.y-this.player.y):unit(input.x||0,input.y||0);
       this.boostVector=v;this.boostLeft=.52;this.boostCooldown=4;this.boostHit=false;
       this.emit('boost',{x:this.player.x,y:this.player.y});return true;
     }
     catchBall() {
-      if(this.over||this.celebration||this.serve>0||this.held>0||this.catchCooldown>0||this.player.stun>0)return false;
+      if(this.over||this.celebration||this.charge||this.playerRespawn>0||this.serve>0||this.held>0||this.catchCooldown>0||this.player.stun>0)return false;
       if(!this.canCatch(this.player,this.paddleHeight))return false;
       this.held=.5;this.catchCooldown=4;this.holdDir=this.player.x<W-55?1:-1;
       this.ball.vx=0;this.ball.vy=0;this.attachBall();
@@ -84,7 +86,7 @@
       this.ball.y=this.player.y;
     }
     activate() {
-      if(!this.power||this.over||this.celebration)return false;
+      if(!this.power||this.power.id==='zoltraak'||this.charge||this.playerRespawn>0||this.over||this.celebration)return false;
       if(this.power.id==='limitless'&&this.domainReady) {
         this.domainReady=false;this.blocks=0;this.effects.domain=7;this.effects.barrier=7;
         this.cooldown=this.power.cooldown;this.emit('domain',{});return true;
@@ -108,6 +110,39 @@
       }
       this.cooldown=this.power.cooldown;this.emit('power',{id});return true;
     }
+    beginCharge() {
+      if(this.power?.id!=='zoltraak'||this.over||this.celebration||this.charge||
+        this.cooldown>0||this.playerRespawn>0||this.player.stun>0||this.serve>0)return false;
+      this.charge={time:0,dir:1};this.emit('chargeStart',{x:this.player.x,y:this.player.y});return true;
+    }
+    cancelCharge(){this.charge=null;}
+    endCharge() {
+      if(!this.charge)return false;
+      const time=this.charge.time,dir=this.charge.dir;this.charge=null;
+      if(time<.18||this.over||this.celebration||this.playerRespawn>0)return false;
+      const width=18+92*clamp(time/2.5,0,1),p=this.player,q=this.cpu;
+      const hit=this.cpuRespawn<=0&&(q.x-p.x)*dir>0&&Math.abs(q.y-p.y)<=(this.opponentHeight||BASE_H)/2+width/2;
+      this.beam={x:p.x,y:p.y,dir,width,age:0,duration:.42};
+      this.cooldown=this.power.cooldown;
+      this.emit('beam',{...this.beam,hit});
+      if(hit){
+        this.cpuRespawn=15;q.vx=q.vy=q.stun=0;
+        this.emit('dissolve',{x:q.x,y:q.y,player:false});
+      }
+      return true;
+    }
+    tickCharge(dt){
+      if(this.charge&&(this.player.stun>0||this.playerRespawn>0))this.cancelCharge();
+      if(this.charge)this.charge.time=Math.min(2.5,this.charge.time+dt);
+      if(this.beam){this.beam.age+=dt;if(this.beam.age>=this.beam.duration)this.beam=null;}
+    }
+    tickRespawns(dt){
+      for(const [key,side,x] of [['playerRespawn','player',PAD_X+PAD_W/2],['cpuRespawn','cpu',W-PAD_X-PAD_W/2]]){
+        if(this[key]<=0)continue;
+        this[key]=Math.max(0,this[key]-dt);
+        if(this[key]===0){this[side]=paddle(x,H/2);this.emit('respawn',{x,y:H/2,player:side==='player'});}
+      }
+    }
     serveBall() {
       const a=(this.random()*.9+.2)*(this.random()<.5?-1:1);
       Object.assign(this.ball,{x:W/2,y:H/2,vx:Math.cos(a)*335*this.serveDir,vy:Math.sin(a)*335});
@@ -118,6 +153,7 @@
       if(player)this.playerScore++;else this.cpuScore++;
       this.celebration={player,t:0,duration:2.35,scorer:{...(player?this.player:this.cpu)},loser:{...(player?this.cpu:this.player)}};
       this.fireballs=[];this.boostLeft=0;this.held=0;
+      this.charge=null;
       this.emit('score',{player,x:this.ball.x,y:this.ball.y});
     }
     finishCelebration() {
@@ -135,6 +171,7 @@
     }
     movePlayer(dt,input) {
       const p=this.player;
+      if(this.charge||this.playerRespawn>0){p.vx=p.vy=0;return;}
       if(p.stun>0){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.13,dt);p.vy*=Math.pow(.13,dt);this.bound(p,this.paddleHeight);return;}
       let v;
       if(this.boostLeft>0)v=this.boostVector;
@@ -147,6 +184,7 @@
     }
     moveCpu(dt) {
       const p=this.cpu,b=this.ball;
+      if(this.cpuRespawn>0){p.vx=p.vy=0;return;}
       if(this.effect('domain')){p.vx=p.vy=0;return;}
       if(p.stun>0){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.13,dt);p.vy*=Math.pow(.13,dt);this.bound(p,BASE_H);return;}
       const ai={easy:[230,.42,48],medium:[315,.25,24],hard:[405,.12,10]}[this.difficulty]||[315,.25,24];
@@ -163,6 +201,7 @@
       p.vx=v.x*step/dt;p.vy=v.y*step/dt;p.x+=v.x*step;p.y+=v.y*step;this.bound(p,BASE_H);
     }
     paddleCollision() {
+      if(this.playerRespawn>0||this.cpuRespawn>0)return;
       const p=this.player,q=this.cpu,dx=q.x-p.x,dy=q.y-p.y;
       const ox=PAD_W-Math.abs(dx),oy=(this.paddleHeight+BASE_H)/2-Math.abs(dy);
       if(ox<=0||oy<=0)return;
@@ -177,6 +216,7 @@
       this.bound(p,this.paddleHeight);this.bound(q,BASE_H);
     }
     bounce(p,isPlayer,height) {
+      if((isPlayer?this.playerRespawn:this.cpuRespawn)>0)return;
       const b=this.ball,n=ballContact(b,p,height);if(!n)return;
       b.x+=n.x*(n.depth+.15);b.y+=n.y*(n.depth+.15);
       const dot=(b.vx-p.vx*.25)*n.x+(b.vy-p.vy*.25)*n.y;
@@ -200,6 +240,7 @@
         if(s.t>=s.duration)this.finishCelebration();return;
       }
       this.time+=dt;this.cooldown=Math.max(0,this.cooldown-dt);
+      this.tickCharge(dt);this.tickRespawns(dt);
       this.boostLeft=Math.max(0,this.boostLeft-dt);this.boostCooldown=Math.max(0,this.boostCooldown-dt);
       this.catchCooldown=Math.max(0,this.catchCooldown-dt);
       for(const k of Object.keys(this.effects))this.effects[k]=Math.max(0,this.effects[k]-dt);
@@ -210,7 +251,7 @@
       this.movePlayer(dt,input);this.moveCpu(dt);this.paddleCollision();
       this.fireballs=this.fireballs.filter(f=>{
         f.x+=f.vx*dt;f.y+=f.vy*dt;f.age+=dt;
-        const hit=Math.abs(f.x-this.cpu.x)<PAD_W/2+15&&Math.abs(f.y-this.cpu.y)<BASE_H/2+15;
+        const hit=this.cpuRespawn<=0&&Math.abs(f.x-this.cpu.x)<PAD_W/2+15&&Math.abs(f.y-this.cpu.y)<BASE_H/2+15;
         if(hit||f.x<12||f.x>W-12||f.y<12||f.y>H-12){
           if(hit)this.effects.scorch=1.6;this.emit('fireImpact',{x:clamp(f.x,0,W),y:clamp(f.y,0,H),hit});return false;
         }
