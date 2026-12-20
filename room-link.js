@@ -1,7 +1,7 @@
 (function(root) {
   'use strict';
   const BROKER='wss://broker.emqx.io:8084/mqtt';
-  const BASE='super-pong-arcade/v4/';
+  const BASE='super-pong-arcade/v5/';
   const lobby=code=>BASE+'lobby/'+code;
   const channel=(room,side)=>BASE+'game/'+room+'/'+side;
   function randomId(){
@@ -18,6 +18,7 @@
       this.generation=0;this.timers=new Set();this.heartbeat=null;
       this.rtt=0;this.rtc=null;this.dc=null;this.direct=false;
       this.pendingFrames=new Map();this.inbound=new Map();this.nextFrame=1;this.expectFrame=1;this.ackTimer=null;
+      this.nextSample=1;this.lastSample=0;this.lastPing=0;
     }
     later(fn,ms){
       const t=setTimeout(()=>{this.timers.delete(t);fn();},ms);
@@ -36,6 +37,7 @@
       this.reserveVersion=0;this.joinTimer=null;this.pendingTimer=null;
       this.rtt=0;
       this.pendingFrames.clear();this.inbound.clear();this.nextFrame=1;this.expectFrame=1;this.ackTimer=null;
+      this.nextSample=1;this.lastSample=0;this.lastPing=0;
       if(c)c.end(false);
     }
     fail(text){
@@ -109,14 +111,15 @@
     }
     establish(){
       this.open=true;this.lastSeen=Date.now();this.cancel(this.joinTimer);this.cancel(this.pendingTimer);
-      const ping=()=>this.wire({t:'ping',at:Date.now()});
+      const ping=()=>{this.lastPing=Date.now();this.wire({t:'ping',at:this.lastPing});};
       this.heartbeat=setInterval(()=>{
-        if(Date.now()-this.lastSeen>30000){this.fail('The other player stopped responding. Create or join a new room.');return;}
-        for(const item of this.pendingFrames.values())if(Date.now()-item.at>2000){
-          this.relay(item.frame);item.at=Date.now();
+        const now=Date.now();
+        if(now-this.lastSeen>30000){this.fail('The other player stopped responding. Create or join a new room.');return;}
+        for(const item of this.pendingFrames.values())if(now-item.at>Math.max(200,Math.min(2000,this.rtt*2))){
+          this.wire(item.frame);item.at=now;
         }
-        ping();
-      },2000);
+        if(now-this.lastPing>=2000)ping();
+      },100);
       ping();
       this.status('Connected to room '+this.code,'connected');
       this.connected(this.role);
@@ -174,7 +177,7 @@
     tryDirect(){
       if(this.role!=='host'||!this.rtc||!this.rtcLocalId||!this.rtcRemoteId||this.dc)return;
       try{
-        this.bindDirect(this.rtc.connect(this.rtcRemoteId,{reliable:true,serialization:'json'}));
+        this.bindDirect(this.rtc.connect(this.rtcRemoteId,{reliable:false,serialization:'json'}));
       }catch(_){this.stopDirect();}
     }
     acceptFrame(m){
@@ -186,7 +189,7 @@
       }
       if(!this.ackTimer)this.ackTimer=this.later(()=>{
         this.ackTimer=null;this.wire({t:'ack',n:this.expectFrame-1});
-      },40);
+      },12);
     }
     receive(topic,m){
       if(!m||typeof m!=='object'||typeof m.from!=='string'||m.from===this.id)return;
@@ -231,6 +234,12 @@
       if(m.t==='peerId'&&typeof m.id==='string'){
         this.rtcRemoteId=m.id;this.tryDirect();return;
       }
+      if(m.t==='sample'){
+        if(Number.isSafeInteger(m.n)&&m.n>this.lastSample&&m.data&&typeof m.data==='object'){
+          this.lastSample=m.n;this.message(m.data);
+        }
+        return;
+      }
       if(m.t==='frame'){this.acceptFrame(m);return;}
       if(m.t==='ack'&&Number.isSafeInteger(m.n)){
         for(const n of this.pendingFrames.keys())if(n<=m.n)this.pendingFrames.delete(n);
@@ -248,7 +257,11 @@
     }
     send(data,{volatile=false}={}){
       if(!this.open)return false;
-      if(volatile&&(this.direct?(this.dc?.dataChannel?.bufferedAmount||0):(this.client?.stream?.socket?.bufferedAmount||0))>8192)return false;
+      if(volatile){
+        const buffered=this.direct?(this.dc?.dataChannel?.bufferedAmount||0):(this.client?.stream?.socket?.bufferedAmount||0);
+        if(buffered>2048)return false;
+        return this.wire({t:'sample',n:this.nextSample++,data});
+      }
       const frame={t:'frame',n:this.nextFrame++,data};
       this.pendingFrames.set(frame.n,{frame,at:Date.now()});
       return this.wire(frame);

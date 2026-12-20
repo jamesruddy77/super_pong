@@ -88,6 +88,33 @@ async function main(){
     guest.join(code);await waitFor(()=>hostReady&&guestReady||error,'join');if(error)throw Error(error);
     if(!live){
       await waitFor(()=>host.direct&&guest.direct,'direct connection');
+      const wire=host.wire.bind(host),seen=[],receive=guest.message;
+      guest.message=m=>{seen.push(m.type);receive(m);};
+      let delayedControl,delayedSample;
+      host.wire=packet=>{
+        if(packet.t==='frame'&&packet.data.type==='delayed-control'){delayedControl=packet;return true;}
+        if(packet.t==='sample'&&packet.data.type==='old-sample'){delayedSample=packet;return true;}
+        return wire(packet);
+      };
+      host.send({type:'delayed-control'});
+      host.send({type:'old-sample'},{volatile:true});
+      const pending=host.pendingFrames.size;
+      host.send({type:'fresh-sample'},{volatile:true});
+      await waitFor(()=>guestMessage?.type==='fresh-sample','fresh sample bypasses delayed control');
+      assert.equal(host.pendingFrames.size,pending,'samples do not require acknowledgements');
+      host.wire=wire;wire(delayedSample);wire(delayedControl);
+      await waitFor(()=>guestMessage?.type==='delayed-control','reliable control delivered');
+      assert.ok(!seen.includes('old-sample'),'out-of-order samples are discarded');
+      guest.message=receive;
+      let dropped=false;
+      host.wire=packet=>{
+        if(packet.t==='frame'&&packet.data.type==='retry-test'&&!dropped){dropped=true;return true;}
+        return wire(packet);
+      };
+      host.send({type:'retry-test'});
+      await waitFor(()=>guestMessage?.type==='retry-test','lost control is retransmitted');
+      host.wire=wire;
+      guestMessage=null;
       guest.send({type:'direct'});await waitFor(()=>hostMessage?.type==='direct','direct message');
       hostMessage=null;
       host.send({type:'fallback'});host.stopDirect();

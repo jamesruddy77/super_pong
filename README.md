@@ -16,6 +16,8 @@ Open **Play → Online room → Create room** and share the four-digit code with
 
 Rooms try a direct PeerJS connection for lower latency and automatically fall back to EMQX’s public MQTT relay. The match label shows the active connection and round-trip time. Connection services may receive network addresses. Relay messages are public. Keep the host tab open during the match. Public services can be unavailable.
 
+Online play predicts your paddle locally and updates movement and game state up to 60 times per second. Older movement updates can be discarded when newer ones arrive. Actions and match events are delivered reliably. Network distance and the relay can still add delay.
+
 Catch works only when the ball is within 72 court units of the edge of your paddle.
 
 ## Try Super Fireball

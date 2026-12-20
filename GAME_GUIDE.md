@@ -23,6 +23,8 @@ Choose **Play → Online room → Create room** to get a four-digit code. Share 
 
 Rooms try a direct PeerJS connection for lower latency and fall back to EMQX’s public MQTT broker. Connection services may receive network addresses. Relay messages are public, so do not put personal information in them. Public services may be unavailable. The match label shows Direct or Relay and the measured round-trip time. Keep the host tab open while playing. Leaving the room ends the match for both players.
 
+Your paddle moves locally before the host responds. Movement and state updates run up to 60 times per second, while power activations and other match events use reliable delivery. A direct connection usually gives the best response.
+
 ## Court and goals
 
 Both paddles can move anywhere on the court. Only the illuminated centre opening at each end scores. The rest of each end wall bounces the ball back. The first to seven points wins. Goal replays can be skipped.

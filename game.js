@@ -176,14 +176,26 @@
         const p=POWERS.find(p=>p.id===msg.power);
         if(session.gameMode==='power'&&!p)return;
         game.guest.power=p||null;session.remoteReady=true;startOnlineWhenReady();
-      } else if(msg.type==='command'&&session.started&&mode==='playing'&&Number.isSafeInteger(msg.seq)&&msg.seq>session.remoteSeq){
-        session.remoteSeq=msg.seq;session.remoteInput=cleanInput(msg.input);session.lastInput=performance.now();
+      } else if(msg.type==='command'&&session.started&&mode==='playing'&&Number.isSafeInteger(msg.seq)&&msg.seq>0){
+        const input=cleanInput(msg.input);
+        if(msg.seq>session.remoteSeq){
+          session.remoteSeq=msg.seq;session.remoteInput=input;session.lastInput=performance.now();
+        }
         if(msg.kind==='skip')game.finishCelebration();
-        else if(msg.kind)game.guestAction(msg.kind,session.remoteInput);
+        else if(msg.kind)game.guestAction(msg.kind,input);
       }
     } else if(msg.type==='start'){
       session.started=true;mode='playing';hide($('courtOverlay'),true);
     } else if(msg.type==='snapshot'&&session.started){
+      if(!Number.isSafeInteger(msg.snapshotSeq))return;
+      if(msg.snapshotSeq<=(session.lastSnapshot||0)){
+        for(const ev of (msg.events||[])){
+          const e={...PongRoomsCore.flipEvent(ev.e),side:1-(ev.e.side||0)};
+          handleEvent(ev.type,e);
+        }
+        return;
+      }
+      session.lastSnapshot=msg.snapshotSeq;
       const view=PongRoomsCore.viewSnapshot(PongNet.unpack(msg.state),true);
       const old={cpu:game.cpu,ball:game.ball};
       PongRoomsCore.applySnapshot(game,view);
@@ -584,7 +596,7 @@
           if(pos)Object.assign(game.player,pos);
           if(session.prediction.game)game.charge=session.prediction.game.charge;
           if(session.target){
-            const t=session.target,age=Math.min(.09,Math.max(0,(now-t.at)/1000)+Math.min(.07,roomLink.rtt/2000));
+            const t=session.target,age=Math.min(.14,Math.max(0,(now-t.at)/1000)+Math.min(.1,roomLink.rtt/2000));
             for(const k of ['cpu','ball']){
               const p=t[k],h=k==='ball'&&t.ballStopped?0:age;
               let x=p.x+(p.vx||0)*h,y=p.y+(p.vy||0)*h;
@@ -592,14 +604,14 @@
                 const span=H-2*R,raw=((y-R)%(2*span)+2*span)%(2*span);
                 y=R+(raw>span?2*span-raw:raw);x=clamp(x,R,W-R);
               }else{x=clamp(x,PAD_W/2+2,W-PAD_W/2-2);y=clamp(y,BASE_H/2+2,H-BASE_H/2-2);}
-              const a=1-Math.exp(-(k==='ball'?42:30)*dt);
+              const a=1-Math.exp(-(k==='ball'?80:55)*dt);
               game[k].x+=(x-game[k].x)*a;game[k].y+=(y-game[k].y)*a;
             }
           }
           updateEffects(dt);session.sendTime+=dt;
-          if(session.sendTime>=1/30){
-            session.sendTime%=1/30;
-            roomLink.send({type:'command',...session.prediction.command(input)});
+          if(session.sendTime>=1/60-1e-6){
+            session.sendTime=Math.min(1/60,Math.max(0,session.sendTime-1/60));
+            roomLink.send({type:'command',...session.prediction.command(input)},{volatile:true});
           }
         } else {
           accumulator+=dt;
@@ -619,10 +631,11 @@
       }
       if(session?.role==='host'&&session.started&&(mode==='playing'||session.events.length)){
         session.sendTime+=dt;
-        if(session.sendTime>=1/30||session.events.length||mode==='over'){
+        if(session.sendTime>=1/60-1e-6||session.events.length||mode==='over'){
           const events=session.events.slice();
-          if(roomLink.send({type:'snapshot',state:PongNet.pack(game.snapshot()),ack:session.remoteSeq,events},{volatile:!events.length})){
-            session.events.splice(0);session.sendTime%=1/30;
+          session.snapshotSeq=(session.snapshotSeq||0)+1;
+          if(roomLink.send({type:'snapshot',snapshotSeq:session.snapshotSeq,state:PongNet.pack(game.snapshot()),ack:session.remoteSeq,events},{volatile:!events.length&&mode!=='over'})){
+            session.events.splice(0);session.sendTime=Math.min(1/60,Math.max(0,session.sendTime-1/60));
           }
         }
       }
