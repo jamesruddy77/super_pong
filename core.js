@@ -2,8 +2,9 @@
   'use strict';
   const W=960,H=520,PAD_X=30,PAD_W=22,BASE_H=94,R=7,GOAL_H=170,GOAL_TOP=(H-GOAL_H)/2,CATCH_RADIUS=72;
   const TIERS={
-    normal:{label:'Normal',color:'#65dce9',weight:60}, rare:{label:'Rare',color:'#709dff',weight:25},
-    epic:{label:'Epic',color:'#d087ff',weight:12}, legendary:{label:'Legendary',color:'#ffd27b',weight:3}
+    normal:{label:'Normal',color:'#65dce9',weight:58}, rare:{label:'Rare',color:'#709dff',weight:25},
+    epic:{label:'Epic',color:'#d087ff',weight:12}, legendary:{label:'Legendary',color:'#ffd27b',weight:4},
+    mythic:{label:'Mythic',color:'#ff80c8',weight:1}
   };
   const POWERS=[
     {id:'rush',name:'Quickstep',tier:'normal',desc:'Move your paddle faster for 8 seconds.',cooldown:14},
@@ -17,11 +18,12 @@
     {id:'overdrive',name:'Overdrive',tier:'rare',desc:'Supercharge returns and movement for 8 seconds.',cooldown:18},
     {id:'echo',name:'Echo Paddle',tier:'epic',desc:'A mirrored second paddle guards your side for 10 seconds.',cooldown:22},
     {id:'pulse',name:'Pulse',tier:'epic',desc:'Send the ball toward the CPU at high speed.',cooldown:18},
-    {id:'mirage',name:'Mirage',tier:'epic',desc:'Disrupt the CPU’s tracking for 9 seconds.',cooldown:20},
+    {id:'mirage',name:'Mirage',tier:'epic',desc:'Invert the opponent’s vertical controls for 4 seconds.',cooldown:20},
     {id:'fireball',name:'Super Fireball',tier:'epic',desc:'Launch a blazing orb at the CPU. A hit briefly slows it.',cooldown:14},
     {id:'limitless',name:'Limitless',tier:'legendary',desc:'Guard your goal for 10 seconds. Block 5 times to unlock Domain Expansion.',cooldown:16},
     {id:'singularity',name:'Singularity',tier:'legendary',desc:'Slow the ball and expand your paddle for 10 seconds.',cooldown:22},
-    {id:'zoltraak',name:'Zoltraak',tier:'legendary',desc:'Hold Space to charge a magic circle. Release to cast a beam and remove the opponent for 15 seconds.',cooldown:25}
+    {id:'zoltraak',name:'Zoltraak',tier:'legendary',desc:'Hold Space to grow the circle and beam. Release to disperse the opponent for 15 seconds.',cooldown:25},
+    {id:'dominion',name:'Celestial Dominion',tier:'mythic',desc:'Freeze your opponent for 6 seconds, widen your paddle, slow the ball and guard your goal for 10 seconds.',cooldown:40}
   ];
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function unit(x,y,fx=1,fy=0) { const n=Math.hypot(x,y);return n>1e-8?{x:x/n,y:y/n}:{x:fx,y:fy}; }
@@ -93,6 +95,10 @@
       }
       if(this.cooldown>0)return false;
       const id=this.power.id;
+      if(id==='dominion'){
+        Object.assign(this.effects,{dominion:10,domain:6,barrier:10,wide:10,slow:10});
+        this.cooldown=this.power.cooldown;this.emit('dominion',{x:this.player.x,y:this.player.y});return true;
+      }
       if(id==='pulse') {
         if(this.serve>0||this.held>0)return false;
         const v=unit(this.cpu.x-this.ball.x,this.cpu.y-this.ball.y);
@@ -105,7 +111,7 @@
       } else if(id==='limitless')this.effects.barrier=10;
       else if(id==='shield')this.effects.shield=60;
       else {
-        const d={rush:8,wide:8,slow:6,rebound:8,precision:8,stasis:1,gravity:10,overdrive:8,echo:10,mirage:9,singularity:10};
+        const d={rush:8,wide:8,slow:6,rebound:8,precision:8,stasis:1,gravity:10,overdrive:8,echo:10,mirage:4,singularity:10};
         this.effects[id]=d[id];
       }
       this.cooldown=this.power.cooldown;this.emit('power',{id});return true;
@@ -120,9 +126,9 @@
       if(!this.charge)return false;
       const time=this.charge.time,dir=this.charge.dir;this.charge=null;
       if(time<.18||this.over||this.celebration||this.playerRespawn>0)return false;
-      const width=18+92*clamp(time/2.5,0,1),p=this.player,q=this.cpu;
+      const width=22+218*Math.pow(clamp(time/2.5,0,1),.8),p=this.player,q=this.cpu;
       const hit=this.cpuRespawn<=0&&(q.x-p.x)*dir>0&&Math.abs(q.y-p.y)<=(this.opponentHeight||BASE_H)/2+width/2;
-      this.beam={x:p.x,y:p.y,dir,width,age:0,duration:.42};
+      this.beam={x:p.x,y:p.y,dir,width,age:0,duration:.65};
       this.cooldown=this.power.cooldown;
       this.emit('beam',{...this.beam,hit});
       if(hit){

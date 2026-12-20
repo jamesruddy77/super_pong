@@ -29,9 +29,13 @@ Both paddles can move anywhere on the court. Only the illuminated centre opening
 
 ## Super Power
 
-Choose **Super Power** at setup to draw three cards. Normal, Rare, Epic and Legendary cards have different draw weights. **Feature Fireball** guarantees the Epic Super Fireball card appears.
+Choose **Super Power** at setup to draw three cards. The initial tier weights per draw are Normal 58%, Rare 25%, Epic 12%, Legendary 4% and Mythic 1%. Cards are drawn without replacement, so later draws can have different odds. **Feature Fireball**, **Feature Zoltraak** and **Feature Dominion** guarantee the corresponding card appears.
 
-**Zoltraak** is legendary. Choose **Feature Zoltraak** to guarantee its card appears. Hold Space or the power button to grow the magic circle while standing still. Release after at least 0.18 seconds to cast a forward beam. Longer charges widen it up to 2.5 seconds. An opponent hit by the beam cannot return for 15 seconds. The power has a 25-second cooldown.
+In local Super Power matches, the CPU equips and activates its own card. Its power appears in the match label. Hard CPUs choose the highest rarity from three draws and react more quickly.
+
+**Zoltraak** is legendary. Choose **Feature Zoltraak** to guarantee its card appears. Hold Space or the power button to grow the magic circle while standing still. Release after at least 0.18 seconds to cast a forward beam. Longer charges widen the beam up to 2.5 seconds. An opponent hit by the beam cannot return for 15 seconds. The power has a 25-second cooldown.
+
+**Celestial Dominion** is Mythic. Activate it with Space to freeze the opponent for six seconds. Your paddle grows, the ball slows and your goal is guarded for ten seconds. The power has a 40-second cooldown.
 
 With **Limitless**, block five goals using the barrier to unlock **Domain Expansion**. Activate it with Space to freeze the CPU for seven seconds. The frozen paddle displays holographic equations.
 

@@ -41,7 +41,11 @@
       g.cooldown=Math.max(0,g.cooldown-dt);g.player.stun=Math.max(0,g.player.stun-dt);
       for(const k of Object.keys(g.effects))g.effects[k]=Math.max(0,g.effects[k]-dt);
       g.tickCharge(dt);
-      if(!g.opponentEffects?.domain&&!g.celebration&&!g.over)g.movePlayer(dt,input);
+      if(!g.opponentEffects?.domain&&!g.celebration&&!g.over){
+        const controls=g.opponentEffects?.mirage?{...input,y:-(input.y||0),
+          target:input.target?{x:input.target.x,y:Math.max(0,Math.min(520,2*g.player.y-input.target.y))}:null}:input;
+        g.movePlayer(dt*(g.opponentEffects?.scorch ? .25 : 1),controls);
+      }
     }
     perform(kind,input){
       const g=this.game;if(!g)return;

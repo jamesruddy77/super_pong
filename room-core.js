@@ -1,8 +1,10 @@
 (function(root) {
   'use strict';
-  const {W,H,PAD_W,BASE_H,R,GOAL_TOP,CATCH_RADIUS,POWERS,Game,clamp}=root.PongCore || (typeof require==='function'?require('./core.js'):{});
+  const {W,H,PAD_W,BASE_H,R,GOAL_TOP,CATCH_RADIUS,POWERS,Game,clamp,drawCards}=root.PongCore || (typeof require==='function'?require('./core.js'):{});
   const flipP=p=>({...p,x:W-p.x,vx:-(p.vx||0)});
   const flipPoint=p=>p&&({...p,...('x'in p?{x:W-p.x}:{}),...('vx'in p?{vx:-p.vx}:{}),...('dir'in p?{dir:-p.dir}:{})});
+  const invertInput=(input={},p)=>({...input,y:-(input.y||0),
+    target:input.target?{x:input.target.x,y:clamp(2*p.y-input.target.y,0,H)}:null});
   function flipEvent(e={}) {
     const f=flipPoint(e);
     if(typeof f.player==='boolean')f.player=!f.player;
@@ -49,15 +51,17 @@
     beginCharge(){if(this.guest?.effect('domain'))return false;return super.beginCharge();}
     movePlayer(dt,input) {
       if(this.guest.effect('domain')){this.player.vx=this.player.vy=0;return;}
+      if(this.guest.effect('mirage'))input=invertInput(input,this.player);
       super.movePlayer(dt*(this.guest.effect('scorch') ? .25 : 1),input);
     }
     moveCpu(dt) {
       if(this.effect('domain')||this.cpuRespawn>0||this.guest.charge){this.cpu.vx=this.cpu.vy=0;return;}
       const g=this.guest;
       g.player=flipP(this.cpu);
+      const input=this.effect('mirage')?invertInput(this.remoteInput,g.player):this.remoteInput;
       const oldRush=g.effects.rush,oldOver=g.effects.overdrive;
       if(this.effect('scorch')){g.effects.rush=0;g.effects.overdrive=0;}
-      g.movePlayer(dt*(this.effect('scorch') ? .25 : 1),this.remoteInput);
+      g.movePlayer(dt*(this.effect('scorch') ? .25 : 1),input);
       if(this.effect('scorch')){g.effects.rush=oldRush;g.effects.overdrive=oldOver;}
       this.cpu=flipP(g.player);
     }
@@ -146,6 +150,60 @@
         playerRespawn:this.playerRespawn,cpuRespawn:this.cpuRespawn};
     }
   }
+  class CpuGame extends RoomGame {
+    constructor(options={}){
+      super(options);
+      const cards=drawCards(this.random),rank={normal:0,rare:1,epic:2,legendary:3,mythic:4};
+      this.guest.power=options.cpuPower===undefined
+        ? (this.difficulty==='hard'?cards.reduce((a,b)=>rank[b.tier]>rank[a.tier]?b:a):cards[0])
+        : options.cpuPower;
+      this.aiThink=0;this.aiAction=1.2;this.aiTarget={x:70,y:H/2};this.chargeGoal=1.5;
+    }
+    moveCpu(dt){
+      this.aiThink-=dt;
+      if(this.aiThink<=0){
+        const b=this.ball,settings={easy:[.38,46],medium:[.2,22],hard:[.09,8]}[this.difficulty]||[.2,22];
+        let x=W-65,y=H/2;
+        if(b.vx>0&&b.x>W*.3&&this.serve<=0){
+          x=clamp(b.x+65,W*.35,W-45);
+          const span=H-2*R,raw=b.y-R+b.vy*Math.max(0,(x-b.x)/b.vx);
+          const folded=((raw%(2*span))+2*span)%(2*span);
+          y=R+(folded>span?2*span-folded:folded)+(this.random()*2-1)*settings[1];
+        }
+        this.aiTarget={x:W-x,y:clamp(y,BASE_H/2,H-BASE_H/2)};
+        this.aiThink=settings[0];
+      }
+      this.remoteInput={target:this.aiTarget};
+      const speed={easy:230,medium:315,hard:405}[this.difficulty]||315;
+      super.moveCpu(dt*speed/420);
+    }
+    step(dt,input={}){
+      if(!this.over&&!this.celebration){
+        const g=this.guest,b=this.ball,p=g.power;
+        this.aiAction-=dt;
+        if(g.charge){
+          const ahead=this.player.x<this.cpu.x,aligned=Math.abs(this.player.y-this.cpu.y);
+          if(!ahead){this.guestAction('chargeCancel');this.aiAction=1;}
+          else if(g.charge.time>=this.chargeGoal){
+            if(aligned<=BASE_H/2+(22+218*Math.pow(g.charge.time/2.5,.8))/2)this.guestAction('chargeEnd');
+            else this.guestAction('chargeCancel');
+            this.aiAction=1;
+          }
+        }else if(p&&this.aiAction<=0&&this.serve<=0&&(g.cooldown<=0||g.domainReady)&&!this.effect('domain')&&this.cpuRespawn<=0){
+          const threat=b.vx>0&&b.x>W*.48;
+          if(p.id==='zoltraak'){
+            if(this.player.x<this.cpu.x&&Math.abs(this.player.y-this.cpu.y)<100){
+              if(this.guestAction('chargeStart'))this.chargeGoal={easy:.8,medium:1.5,hard:2.2}[this.difficulty]||1.5;
+            }
+          }else if(threat||['mirage','fireball','pulse','dominion','limitless','shield'].includes(p.id)){
+            this.guestAction('power');
+          }
+          this.aiAction=.35+this.random()*.4;
+        }
+      }
+      super.step(dt,input);
+    }
+  }
   function viewSnapshot(s,mirror=true) {
     const local=mirror?s.guest:s.local,other=mirror?s.local:s.guest;
     const out={...s,...local,player:mirror?flipP(s.cpu):s.player,cpu:mirror?flipP(s.player):s.cpu,
@@ -162,6 +220,6 @@
     const fields=['player','cpu','ball','power','effects','cooldown','blocks','domainReady','boostLeft','boostCooldown','boostVector','boostHit','held','catchCooldown','holdDir','charge','beam','playerRespawn','cpuRespawn','playerScore','cpuScore','rally','time','serve','fireballs','celebration','over','opponentEffects','opponentHeight','opponentCharge','opponentBeam'];
     fields.forEach(k=>{if(s[k]!==undefined)game[k]=s[k];});
   }
-  const api={RoomGame,viewSnapshot,applySnapshot,flipEvent};
+  const api={RoomGame,CpuGame,viewSnapshot,applySnapshot,flipEvent};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PongRoomsCore=api;
 })(globalThis);

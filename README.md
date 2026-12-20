@@ -24,5 +24,11 @@ Choose **Play → Super Power → Feature Fireball**, start the match, and selec
 
 ## Try Zoltraak
 
-Choose **Play → Super Power → Feature Zoltraak** and select its legendary card. Hold **Space** or hold the power button to charge. Release to cast. Charging prevents movement and grows the beam up to its maximum width after 2.5 seconds. A hit disperses the opponent for 15 seconds.
+Choose **Play → Super Power → Feature Zoltraak** and select its legendary card. Hold **Space** or hold the power button to charge. Release to cast. Charging prevents movement and grows both the circle and the beam up to maximum size after 2.5 seconds. A hit disperses the opponent for 15 seconds.
+
+## CPU powers and Mythic cards
+
+In local Super Power matches, the CPU draws and uses its own power. The match label shows its choice. Hard CPUs choose the highest rarity from three cards and react more quickly.
+
+Choose **Feature Dominion** to guarantee the Mythic Celestial Dominion card. Activate it with Space to freeze the opponent for six seconds, widen your paddle, slow the ball and guard your goal for ten seconds. It has a 40-second cooldown.
 

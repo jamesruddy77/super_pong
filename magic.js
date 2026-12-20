@@ -55,7 +55,8 @@
   function beam(c,b,time,reduced,w){
     if(!b)return;
     const age=Math.min(1,b.age/b.duration),fade=Math.max(.05,1-age),dir=b.dir||1;
-    const end=dir>0?w:0,len=Math.abs(end-b.x),width=b.width*.5*(.7+.3*fade);
+    const bloom=1-Math.pow(1-Math.min(1,b.age/.22),3);
+    const end=dir>0?w:0,len=Math.abs(end-b.x),width=b.width*.5*(.15+.85*bloom)*(1-.18*age);
     c.save();c.translate(b.x,b.y);c.scale(dir,1);c.globalCompositeOperation='lighter';
     const g=c.createLinearGradient(0,-width,0,width);
     g.addColorStop(0,'#783aff00');g.addColorStop(.18,'#854aff55');g.addColorStop(.38,'#bd83ffbb');
@@ -77,5 +78,25 @@
     c.font='bold 12px Consolas, monospace';c.textAlign='center';c.fillText(Math.ceil(seconds)+'s',0,4);
     c.restore();
   }
-  root.ArenaMagic={charge,beam,absent};
+  function dominion(c,w,h,time,reduced){
+    const spin=reduced?0:time*.25;
+    c.save();c.translate(w/2,h/2);
+    const halo=c.createRadialGradient(0,0,30,0,0,w*.55);
+    halo.addColorStop(0,'#ffcf7b00');halo.addColorStop(.6,'#ff80c81c');halo.addColorStop(1,'#ffcf7b30');
+    c.fillStyle=halo;c.fillRect(-w/2,-h/2,w,h);
+    c.globalCompositeOperation='lighter';c.strokeStyle='#ffdc9b';c.shadowColor='#ff80c8';c.shadowBlur=12;
+    c.save();c.scale(1.65,.8);c.rotate(spin);c.lineWidth=1.4;
+    for(const r of [142,149,193,198])circle(c,r);
+    polygon(c,185,8,0,3);polygon(c,138,6,Math.PI/6,2);
+    for(let i=0;i<40;i++){
+      c.save();c.rotate(i*TAU/40);path(c,[[200,0],[208+(i%5===0?9:0),0]]);c.restore();
+    }
+    c.restore();
+    c.save();c.rotate(-spin*.8);c.strokeStyle='#ff9dd7';c.lineWidth=1;
+    for(let i=0;i<8;i++){
+      c.save();c.rotate(i*TAU/8);c.translate(226,0);polygon(c,12,4,Math.PI/4);c.restore();
+    }
+    c.restore();c.restore();
+  }
+  root.ArenaMagic={charge,beam,absent,dominion};
 })(globalThis);

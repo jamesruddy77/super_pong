@@ -4,7 +4,7 @@ const {Game,POWERS,drawCards,W,H,R,PAD_W,GOAL_TOP}=require('./core.js');
 const power=id=>POWERS.find(p=>p.id===id);
 const tick=1/120;
 function live(options={}){const g=new Game(options);g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};return g;}
-assert.equal(POWERS.length,16);
+assert.equal(POWERS.length,17);
 for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
 {
   const g=live(),x=g.player.x,y=g.player.y;
@@ -78,5 +78,22 @@ for(let i=0;i<1000;i++)assert.equal(new Set(drawCards().map(c=>c.id)).size,3);
   g.beginCharge();g.step(.1);assert.equal(g.endCharge(),false,'short taps cancel');
   g.beginCharge();g.step(.3);g.cpu.x=g.player.x-20;g.cpu.y=g.player.y;
   g.endCharge();assert.equal(g.cpuRespawn,0,'only opponents in front are affected');
+}
+{
+  const short=live({power:power('zoltraak')}),long=live({power:power('zoltraak')});
+  short.beginCharge();short.tickCharge(.25);short.endCharge();
+  long.beginCharge();long.tickCharge(2.5);long.endCharge();
+  assert.ok(long.beam.width>short.beam.width*3,'beam grows with charge');
+  assert.equal(long.beam.width,240);
+}
+{
+  const events=[],g=live({power:power('dominion'),onEvent:t=>events.push(t)});
+  assert.equal(g.activate(),true);
+  assert.equal(g.effects.domain,6);assert.equal(g.effects.barrier,10);
+  assert.equal(g.effects.wide,10);assert.equal(g.effects.slow,10);
+  assert.equal(g.cooldown,40);assert.ok(events.includes('dominion'));
+  const x=g.cpu.x,y=g.cpu.y;
+  for(let i=0;i<60;i++)g.step(tick,{x:1});
+  assert.equal(g.cpu.x,x);assert.equal(g.cpu.y,y);
 }
 console.log('Pong arena tests passed');

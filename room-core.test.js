@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {W,H,PAD_W,R,POWERS}=require('./core.js');
-const {RoomGame,viewSnapshot,applySnapshot,flipEvent}=require('./room-core.js');
+const {RoomGame,CpuGame,viewSnapshot,applySnapshot,flipEvent}=require('./room-core.js');
 const {Game}=require('./core.js');
 const power=id=>POWERS.find(p=>p.id===id);
 function live(){const g=new RoomGame();g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};return g;}
@@ -45,4 +45,32 @@ function live(){const g=new RoomGame();g.serve=0;g.ball={x:W/2,y:H/2,vx:0,vy:0};
   for(let i=0;i<160;i++)g.step(1/120);
   assert.equal(g.fireballs.length,0);
 }
-console.log('Online room tests passed');
+{
+  const g=new CpuGame({cpuPower:power('wide')});
+  g.serve=0;g.aiAction=0;g.ball={x:700,y:H/2,vx:200,vy:0};
+  g.step(1/120);
+  assert.ok(g.guest.effects.wide>0,'CPU activates its own power');
+  assert.equal(g.opponentHeight,155);
+}
+{
+  const g=new CpuGame({cpuPower:power('dominion')});
+  g.serve=0;g.aiAction=0;g.ball={x:480,y:260,vx:0,vy:0};
+  const x=g.player.x,y=g.player.y;
+  g.step(1/120,{x:1,y:1});
+  for(let i=0;i<60;i++)g.step(1/120,{x:1,y:1});
+  assert.equal(g.player.x,x);assert.equal(g.player.y,y);
+  assert.ok(g.opponentEffects.dominion>0);
+}
+{
+  const g=new CpuGame({cpuPower:power('zoltraak')});
+  g.serve=0;g.aiAction=0;g.cpu.x=700;g.player.x=200;
+  g.ball={x:480,y:H/2,vx:0,vy:0};g.effects.stasis=100;
+  for(let i=0;i<210;i++)g.step(1/120);
+  assert.ok(g.playerRespawn>14,'CPU can charge and release Zoltraak');
+}
+{
+  const g=live(),y=g.player.y;
+  g.guest.effects.mirage=4;g.step(1/120,{x:0,y:1});
+  assert.ok(g.player.y<y,'Mirage reverses vertical controls');
+}
+console.log('Online room and CPU power tests passed');
